@@ -1,0 +1,5 @@
+SystemPath,Pipeline,WBS_ISO,Instrument_Tag,ReportingType,NPD,NPDUnitType,Description (Reference),PartClass,X,Y,Z,Creator,LastModifier
+DEMO_PLANT\2000\Piping\2000A\NG\,2000A-NG-20101-01,,PG-2001,No-MTO,0.75,in,DemoGauge01,DemoGauge01,1000,2000,100500,DEMO\user01,DEMO\user01
+DEMO_PLANT\2000\Piping\2000A\NG\,2000A-NG-20101-01,,TE-2002,No-MTO,1,in,DemoTransmitter01,DemoTransmitter01,1500,2000,100500,DEMO\user01,DEMO\user01
+DEMO_PLANT\2000\Piping\2000A\LNG\,2000A-LNG-20001-02,,PDT-2003,No-MTO,0.75,in,DemoTransmitter01,DemoTransmitter01,3000,4000,101000,DEMO\user02,DEMO\user02
+
