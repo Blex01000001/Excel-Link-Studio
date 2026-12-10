@@ -35,3 +35,53 @@ export interface DecodeResult {
   /** True when bytes could not be decoded cleanly (only possible with a forced encoding). */
   hadErrors: boolean;
 }
+
+// ---- report typing / key mapping (stage 2) ----
+
+export type ReportType = 'pipeline' | 'piperun' | 'pipepart' | 'instrument' | 'support' | 'unknown';
+
+/**
+ * Which columns of a report play which role. Values are column names (ColumnInfo.name), null = none.
+ * Saved into the settings JSON later, so it only contains names, never data.
+ */
+export interface ReportConfig {
+  type: ReportType;
+  keyColumns: {
+    /** "Pipeline" or "LINE NO." */
+    pipeline: string | null;
+    /** "Piperun" (Piperun and Support reports) */
+    piperun: string | null;
+  };
+  /** Columns used for the approximate Pipe Part -> Piperun match (LINE NO. + NPD + CLASS/SpecName). */
+  matchColumns: { npd: string | null; class: string | null };
+}
+
+export interface TypeDetection {
+  type: ReportType;
+  /** Winning score; 0 when nothing matched. */
+  score: number;
+  /** True when two types scored the same, so `type` fell back to 'unknown'. */
+  ambiguous: boolean;
+}
+
+export type Relation = '1:1' | '1:N';
+
+export interface KeyStats {
+  column: string;
+  /** Rows whose key is blank (ignored for matching). */
+  blankRows: number;
+  distinct: number;
+  maxRowsPerKey: number;
+  relation: Relation;
+}
+
+export interface ReportStats {
+  rowCount: number;
+  /** Pipeline key statistics; null when no pipeline column is set. */
+  pipeline: KeyStats | null;
+  /** (Pipeline, Piperun) composite key statistics; null unless both columns are set. */
+  piperun: KeyStats | null;
+  /** 'base' for the Pipeline report itself. */
+  relationToPipeline: 'base' | Relation | 'unknown';
+  warnings: string[];
+}
