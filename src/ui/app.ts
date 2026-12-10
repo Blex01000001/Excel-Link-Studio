@@ -146,6 +146,8 @@ export function startApp(root: HTMLElement): void {
       if (step === 1) renderPanels();
     } else if (m.type === 'exportCheck') {
       download(m.bytes, m.fileName);
+    } else if (m.type === 'join') {
+      // Step 3 (stage 5) will consume join results.
     } else {
       alert(`處理失敗：${m.message}`);
     }

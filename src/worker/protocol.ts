@@ -1,5 +1,5 @@
 import type {
-  CheckLevel, ColumnInfo, DetectedEncoding, DroppedColumn, EncodingMode, KeyItem, ReportConfig, ReportStats, ReportType, TypeDetection,
+  CellMeta, CellFlag, CheckLevel, ColumnInfo, DetectedEncoding, DroppedColumn, EncodingMode, JoinPlan, KeyItem, ReportConfig, ReportStats, ReportType, TypeDetection,
 } from '../core/types';
 import type { Side } from '../core/export/checkExport';
 
@@ -10,6 +10,8 @@ export type WorkerRequest =
   | { type: 'remove'; fileId: number }
   /** Compare keys between reports (uses the first report of each type, by file id). */
   | { type: 'check'; token: number; configs: Record<number, ReportConfig> }
+  /** Build the output table for a plan; the full result stays in the worker. */
+  | { type: 'join'; token: number; plan: JoinPlan; configs: Record<number, ReportConfig> }
   /** Build one xlsx with a sheet per target; targets refer to comparisons from the latest check. */
   | { type: 'exportCheck'; token: number; targets: { comparisonId: string; side: Side }[]; fileName: string };
 
@@ -40,10 +42,23 @@ export interface ComparisonSummary {
   previewB: KeyItem[];
 }
 export const CHECK_PREVIEW_LIMIT = 200;
+export const JOIN_PREVIEW_ROWS = 100;
 
 export type WorkerResponse =
   | { type: 'readCsv'; fileId: number; summary: FileSummary }
   | { type: 'analyze'; token: number; stats: Record<number, ReportStats> }
   | { type: 'check'; token: number; comparisons: ComparisonSummary[]; notes: string[] }
+  | {
+      type: 'join';
+      token: number;
+      ok: true;
+      columns: { id: string; label: string }[];
+      rowCount: number;
+      previewRows: (string | number)[][];
+      previewMeta: CellMeta[];
+      flagCounts: Record<string, Partial<Record<CellFlag, number>>>;
+      notes: string[];
+    }
+  | { type: 'join'; token: number; ok: false; errors: string[] }
   | { type: 'exportCheck'; token: number; fileName: string; bytes: Uint8Array }
   | { type: 'error'; fileId?: number; message: string };
