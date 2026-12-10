@@ -77,7 +77,8 @@ function numeric(kind: 'sum' | 'max' | 'min', values: string[], units: string[] 
     if (only) unit = only;
   }
   const ns = nums as number[];
-  const v = kind === 'sum' ? ns.reduce((a, b) => a + b, 0) : kind === 'max' ? Math.max(...ns) : Math.min(...ns);
+  // reduce, not Math.max(...ns): one base row can link to 100,000+ rows and spreading them overflows the stack.
+  const v = ns.reduce(kind === 'sum' ? (a, b) => a + b : kind === 'max' ? (a, b) => (b > a ? b : a) : (a, b) => (b < a ? b : a));
   return unit ? { v: clean(v), unit } : { v: clean(v) };
 }
 

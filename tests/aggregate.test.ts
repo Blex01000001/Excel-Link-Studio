@@ -50,6 +50,18 @@ describe('aggregate', () => {
     expect(aggregate('sum', ['1200'], [''])).toEqual({ v: 1200 }); // no unit at all
     expect(aggregate('sum', ['1200', ''], ['MM', 'M'])).toEqual({ v: 1200, unit: 'MM' }); // blank value's unit ignored
   });
+  it('sum / max / min over 300,000 values (regression: call stack overflow)', () => {
+    const values = Array.from({ length: 300000 }, (_, i) => String(i % 1000));
+    expect(aggregate('max', values, null)).toEqual({ v: 999 });
+    expect(aggregate('min', values, null)).toEqual({ v: 0 });
+    expect(aggregate('sum', values, null)).toEqual({ v: 300 * 499500 });
+    expect(aggregate('count', values, null)).toEqual({ v: 300000 });
+  });
+  it('negative numbers and a single value', () => {
+    expect(aggregate('max', ['-5', '-2', '-9'], null)).toEqual({ v: -2 });
+    expect(aggregate('min', ['-5', '-2', '-9'], null)).toEqual({ v: -9 });
+    expect(aggregate('max', ['7'], null)).toEqual({ v: 7 });
+  });
   it('formatCell', () => {
     expect(formatCell(9100, 'MM')).toBe('9100 MM');
     expect(formatCell(3)).toBe('3');

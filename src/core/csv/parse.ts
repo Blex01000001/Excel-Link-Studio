@@ -40,7 +40,9 @@ export function parseCsv(text: string): Table {
 
   const header = records[0];
   const data = records.slice(1);
-  const width = Math.max(header.length, ...data.map((r) => r.length));
+  // A loop, not Math.max(...rows): spreading 100,000+ arguments overflows the call stack.
+  let width = header.length;
+  for (const r of data) if (r.length > width) width = r.length;
 
   // Which columns have any content in the data rows?
   const hasData = new Array<boolean>(width).fill(false);

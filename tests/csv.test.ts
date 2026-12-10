@@ -158,3 +158,13 @@ describe('scale', () => {
     expect(performance.now() - t0).toBeLessThan(2000);
   });
 });
+
+describe('very large inputs (regression: call stack overflow)', () => {
+  it('parses 300,000 rows', () => {
+    const lines = ['a,b'];
+    for (let i = 0; i < 300000; i++) lines.push(`${i},x`);
+    const t = parseCsv(lines.join('\n'));
+    expect(t.rows).toHaveLength(300000);
+    expect(t.columns).toHaveLength(2);
+  });
+});
