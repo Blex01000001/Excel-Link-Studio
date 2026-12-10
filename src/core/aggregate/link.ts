@@ -1,5 +1,6 @@
 import { compositeKey, normalizeKey } from '../keys/normalize';
 import type { ReportInput } from '../join/check';
+import { TYPE_LABEL } from '../schema/labels';
 import type { CheckLevel } from '../types';
 
 /** Rows of a source report that belong to one base row. */
@@ -38,7 +39,7 @@ function push(map: Map<string, number[]>, key: string, i: number): void {
  */
 export function buildLink(source: ReportInput, base: ReportInput, level: CheckLevel): Link | string {
   const pl = colIndex(source, source.config.keyColumns.pipeline);
-  if (pl < 0) return `「${source.type}」報表尚未指定 Pipeline 鍵欄`;
+  if (pl < 0) return `「${TYPE_LABEL[source.type]}」報表尚未指定 Pipeline 鍵欄`;
   const notes: string[] = [];
 
   if (level === 'pipeline') {
@@ -66,7 +67,7 @@ export function buildLink(source: ReportInput, base: ReportInput, level: CheckLe
     return { notes, get: (p) => ({ rows: map.get(p[0]) ?? [], ambiguous: 0 }) };
   }
 
-  return `「${source.type}」報表沒有 Piperun 欄，無法以 Piperun 為基準取值`;
+  return `「${TYPE_LABEL[source.type]}」報表沒有 Piperun 欄，無法以 Piperun 為基準取值`;
 }
 
 function buildPipePartLink(pp: ReportInput, base: ReportInput, ppPipeline: number): Link | string {

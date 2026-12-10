@@ -122,7 +122,7 @@ describe('Piperun as base (one row per run)', () => {
 
   it('Instrument has no Piperun, so it is refused at Piperun level', () => {
     const r = runJoin({ ...plan, outputs: [out('i', 'instrument', 'Instrument_Tag', 'count')] }, samples());
-    expect(r).toEqual({ ok: false, errors: ['「instrument」報表沒有 Piperun 欄，無法以 Piperun 為基準取值'] });
+    expect(r).toEqual({ ok: false, errors: ['「Instrument」報表沒有 Piperun 欄，無法以 Piperun 為基準取值'] });
   });
 });
 
