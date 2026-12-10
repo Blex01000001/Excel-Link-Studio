@@ -1,0 +1,37 @@
+:root {
+  --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #667085; --line: #d6dae1;
+  --accent: #2563eb; --accent-text: #fff; --warn: #b45309; --warn-bg: #fef3c7; --ok: #047857;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --panel: #1d2129; --text: #e6e8ec; --muted: #9aa3b2; --line: #343a46;
+    --accent: #5b8cff; --accent-text: #0b1020; --warn: #fbbf24; --warn-bg: #3a2e0b; --ok: #34d399;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, "Microsoft JhengHei", sans-serif; }
+#app { max-width: 1100px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 20px; margin: 0 0 12px; }
+.steps { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.step { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); }
+.step.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.step.todo { opacity: .55; }
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); background: var(--panel); }
+.drop.over { border-color: var(--accent); color: var(--text); }
+.drop button { margin-left: 8px; }
+.cards { display: grid; gap: 12px; margin-top: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.card-head .name { font-weight: 600; word-break: break-all; }
+.card .meta { color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; margin-top: 10px; }
+.field label { display: block; font-size: 12px; color: var(--muted); }
+.field select { width: 100%; padding: 4px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+.badge { display: inline-block; padding: 1px 10px; border-radius: 999px; border: 1px solid var(--line); font-weight: 600; }
+.badge.rel { color: var(--accent); border-color: var(--accent); }
+.note { margin-top: 8px; font-size: 13px; }
+.note.warn { background: var(--warn-bg); color: var(--warn); padding: 4px 8px; border-radius: 6px; }
+details { margin-top: 6px; color: var(--muted); }
+button { cursor: pointer; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.pending { color: var(--muted); padding: 24px; text-align: center; }
+@media (max-width: 600px) { #app { padding: 12px; } }

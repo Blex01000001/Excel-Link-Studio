@@ -1,15 +1,28 @@
-import type { DetectedEncoding, EncodingMode, Table } from '../core/types';
+import type {
+  ColumnInfo, DetectedEncoding, DroppedColumn, EncodingMode, ReportConfig, ReportStats, TypeDetection,
+} from '../core/types';
 
-// Messages exchanged between the UI thread and the engine worker.
-export type WorkerRequest = {
-  id: number;
-  type: 'readCsv';
+// The worker owns the parsed tables; the UI only ever receives summaries.
+export type WorkerRequest =
+  | { type: 'readCsv'; fileId: number; name: string; buffer: ArrayBuffer /* transferred */; encoding: EncodingMode }
+  | { type: 'analyze'; token: number; configs: Record<number, ReportConfig> }
+  | { type: 'remove'; fileId: number };
+
+export interface FileSummary {
+  fileId: number;
   name: string;
-  /** Transferred (not copied) to the worker. */
-  buffer: ArrayBuffer;
-  encoding: EncodingMode;
-};
+  encoding: DetectedEncoding;
+  decodeErrors: boolean;
+  columns: ColumnInfo[];
+  droppedColumns: DroppedColumn[];
+  rowCount: number;
+  trailingBlankRows: number;
+  warnings: string[];
+  detected: TypeDetection;
+  guess: ReportConfig;
+}
 
 export type WorkerResponse =
-  | { id: number; type: 'readCsv'; ok: true; name: string; table: Table; encoding: DetectedEncoding; decodeErrors: boolean }
-  | { id: number; type: 'error'; ok: false; message: string };
+  | { type: 'readCsv'; fileId: number; summary: FileSummary }
+  | { type: 'analyze'; token: number; stats: Record<number, ReportStats> }
+  | { type: 'error'; fileId?: number; message: string };
