@@ -71,3 +71,24 @@ li.out.drop-after { box-shadow: 0 3px 0 var(--accent); }
 .join-status { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 .list td.num { text-align: right; }
 .list td.flag { color: var(--warn); }
+.sep { display: inline-block; margin-left: 16px; }
+.bar-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.bar-row input[type=text] { padding: 4px; width: 200px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+.tab-host { margin-top: 12px; }
+.tabulator .tabulator-cell.flag { color: var(--warn); font-weight: 600; }
+.topbar { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.topbar .tools { display: flex; gap: 8px; }
+.notice { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.notice.warn { border-color: var(--warn); }
+.notice .x { float: right; }
+/* Tabulator follows the page colours (it ships a light theme only). Its CSS is injected after this file,
+   so every rule here is prefixed with #app to win on specificity. */
+#app .tabulator { background: var(--panel); border-color: var(--line); color: var(--text); }
+#app .tabulator .tabulator-header, #app .tabulator .tabulator-header .tabulator-col { background: var(--bg); color: var(--text); border-color: var(--line); }
+#app .tabulator .tabulator-header .tabulator-col .tabulator-header-filter input { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 4px; }
+#app .tabulator .tabulator-tableholder { background: var(--panel); }
+#app .tabulator-row { background: var(--panel); color: var(--text); border-color: var(--line); }
+#app .tabulator-row.tabulator-row-even { background: var(--bg); }
+#app .tabulator-row .tabulator-cell { border-color: var(--line); }
+#app .tabulator .tabulator-tableholder .tabulator-placeholder span { color: var(--muted); }
+#app .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-sorter .tabulator-arrow { border-bottom-color: var(--muted); }

@@ -1,5 +1,6 @@
 // Pure state helpers for step 3 (no DOM). All functions return new objects.
 import { defaultAgg, defaultLabel, multiplicity, UNIT_AGGS } from '../core/aggregate/options';
+import type { Settings } from '../core/config/settings';
 import { guessUnitColumn } from '../core/schema/keyGuess';
 import type { AggKind, ColumnInfo, JoinPlan, OutputColumn, ReportConfig, ReportStats, ReportType } from '../core/types';
 
@@ -23,9 +24,36 @@ export interface PlanState {
   base: Base | null;
   outputs: OutputItem[];
   nextId: number;
+  /** Separator for "distinct values joined"; undefined = default ', '. */
+  separator?: string;
 }
 
 export const emptyPlan = (): PlanState => ({ base: null, outputs: [], nextId: 1 });
+
+export const setSeparator = (s: PlanState, sep: string): PlanState => {
+  const { separator: _old, ...rest } = s;
+  return sep === '' ? rest : { ...rest, separator: sep };
+};
+
+/** The saveable part of the plan. */
+export function planToSettings(s: PlanState): Settings['plan'] {
+  return {
+    base: s.base,
+    outputs: s.outputs.map(({ labelEdited: _drop, ...o }) => o),
+    ...(s.separator !== undefined ? { separator: s.separator } : {}),
+  };
+}
+
+/** Rebuild the editable plan from a settings file; saved labels count as typed by the user. */
+export function planFromSettings(p: Settings['plan']): PlanState {
+  const nums = p.outputs.map((o) => Number(/^o(\d+)$/.exec(o.id)?.[1] ?? 0));
+  return {
+    base: p.base,
+    outputs: p.outputs.map((o) => ({ ...o, labelEdited: true })),
+    nextId: Math.max(0, ...nums) + 1, // ids that do not look like o<number> can never collide with new ones
+    ...(p.separator !== undefined ? { separator: p.separator } : {}),
+  };
+}
 
 export const BASE_CHOICES: { base: Base; label: string }[] = [
   { base: { report: 'pipeline', level: 'pipeline' }, label: '每條 Pipeline 一列（Pipeline 報表）' },
@@ -140,7 +168,11 @@ export function setBase(s: PlanState, views: ReportView[], base: Base): PlanStat
 
 export function toJoinPlan(s: PlanState): JoinPlan | null {
   if (!s.base) return null;
-  return { base: s.base, outputs: s.outputs.map(({ labelEdited: _drop, ...o }) => o) };
+  return {
+    base: s.base,
+    outputs: s.outputs.map(({ labelEdited: _drop, ...o }) => o),
+    ...(s.separator !== undefined ? { separator: s.separator } : {}),
+  };
 }
 
 /** Labels used more than once (case-sensitive). */

@@ -145,3 +145,32 @@ describe('problems and plan export', () => {
     expect(toJoinPlan(emptyPlan())).toBeNull();
   });
 });
+
+describe('settings conversion and separator', () => {
+  const v = views();
+  it('plan -> settings -> plan keeps everything; saved labels count as typed', async () => {
+    const { planToSettings, planFromSettings, setSeparator } = await import('../src/ui/plan');
+    let s = setBase(emptyPlan(), v, PIPELINE);
+    s = addOutput(s, v, 'support', 'SupportOid');
+    s = setAgg(s, v, 'o2', 'count');
+    s = setSeparator(s, ' / ');
+    const saved = planToSettings(s);
+    expect(saved.separator).toBe(' / ');
+    expect(saved.outputs[1]).not.toHaveProperty('labelEdited');
+    const back = planFromSettings(JSON.parse(JSON.stringify(saved)));
+    expect(back.base).toEqual(PIPELINE);
+    expect(back.outputs.map((o) => [o.id, o.agg, o.label, o.labelEdited])).toEqual([
+      ['o1', 'none', 'Pipeline', true], ['o2', 'count', 'SupportOid（計數）', true],
+    ]);
+    expect(back.separator).toBe(' / ');
+    // new ids never collide with loaded ones
+    expect(addOutput(back, v, 'piperun', 'Piperun').outputs[2].id).toBe('o3');
+  });
+  it('foreign ids still give a safe next id; an empty separator removes the setting', async () => {
+    const { planFromSettings, setSeparator } = await import('../src/ui/plan');
+    const p = planFromSettings({ base: PIPELINE, outputs: [{ id: 'abc', source: 'pipeline', column: 'Pipeline', label: 'P', agg: 'none' }] });
+    expect(p.outputs.some((o) => o.id === `o${p.nextId}`)).toBe(false);
+    expect(setSeparator({ ...p, separator: 'x' }, '')).not.toHaveProperty('separator');
+    expect(toJoinPlan(setSeparator(p, '|'))?.separator).toBe('|');
+  });
+});

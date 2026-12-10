@@ -23,6 +23,7 @@ export interface Step3Api {
     setAgg(id: string, agg: AggKind): void;
     setLabel(id: string, label: string): void;
     setUnit(id: string, unit: string | null): void;
+    setSeparator(sep: string): void;
   };
 }
 
@@ -57,6 +58,16 @@ export function renderStep3(api: Step3Api): { root: HTMLElement; setJoin(s: Join
   }
   bsel.onchange = () => api.actions.setBase(bsel.value);
   baseBox.appendChild(bsel);
+  const sepLabel = el('label', 'sep', '「不重複值串接」的分隔符號 ');
+  const sep = el('input');
+  sep.type = 'text';
+  sep.size = 4;
+  sep.placeholder = ', ';
+  sep.value = plan.separator ?? '';
+  sep.title = '留空 = 逗號加空格（, ）';
+  sep.oninput = () => api.actions.setSeparator(sep.value);
+  sepLabel.appendChild(sep);
+  baseBox.appendChild(sepLabel);
   root.appendChild(baseBox);
 
   const cols = el('div', 'cols2');
