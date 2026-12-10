@@ -18,6 +18,7 @@
     "@types/node": "^26.6.11",
     "@types/papaparse": "^5.5.2",
     "@types/tabulator-tables": "^6.3.6",
+    "iconv-lite": "^0.7.3",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vite-plugin-singlefile": "^2.3.4",
