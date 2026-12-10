@@ -3,7 +3,22 @@ import * as XLSX from 'xlsx';
 export interface SheetData {
   name: string;
   header: string[];
-  rows: string[][];
+  /** Strings are stored as text cells, numbers as numeric cells. */
+  rows: (string | number)[][];
+  /** Excel number format for single cells; `row` counts data rows (the header is not included). */
+  cellFormats?: { row: number; col: number; z: string }[];
+}
+
+/**
+ * Number format that shows a unit after the number while the cell stays numeric:
+ * 9100 with unit "MM" displays as "9100 MM". Every unit character is escaped as a literal, and the
+ * decimals match the value (so integers do not get a trailing "."). "General" is avoided on purpose:
+ * SheetJS ignores the unit when it is combined with General.
+ */
+export function unitNumberFormat(unit: string, value: number): string {
+  const decimals = Number.isInteger(value) ? 0 : Math.min(15, (String(value).split('.')[1] ?? '').replace(/e.*$/i, '').length || 15);
+  const num = decimals > 0 ? '0.' + '0'.repeat(decimals) : '0';
+  return num + '\\ ' + [...unit].map((ch) => '\\' + ch).join('');
 }
 
 /** Excel sheet names: max 31 chars, none of []:*?/\ , unique within the workbook. */
@@ -30,8 +45,12 @@ export function buildXlsx(sheets: SheetData[]): Uint8Array {
       const cell = ws[addr] as XLSX.CellObject;
       if (typeof cell.v === 'string') cell.t = 's';
     }
+    for (const f of s.cellFormats ?? []) {
+      const cell = ws[XLSX.utils.encode_cell({ r: f.row + 1, c: f.col })] as XLSX.CellObject | undefined;
+      if (cell) cell.z = f.z;
+    }
     ws['!cols'] = s.header.map((h, c) => ({
-      wch: Math.min(60, Math.max(h.length, ...s.rows.slice(0, 200).map((r) => (r[c] ?? '').length)) + 2),
+      wch: Math.min(60, Math.max(h.length, ...s.rows.slice(0, 200).map((r) => String(r[c] ?? '').length)) + 2),
     }));
     XLSX.utils.book_append_sheet(wb, ws, safeSheetName(s.name, used));
   }
