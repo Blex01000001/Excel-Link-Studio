@@ -85,3 +85,28 @@ export interface ReportStats {
   relationToPipeline: 'base' | Relation | 'unknown';
   warnings: string[];
 }
+
+// ---- join check (stage 3) ----
+
+/** One key that exists on one side only. `parts` = [Pipeline] or [Pipeline, Piperun]. */
+export interface KeyItem {
+  parts: string[];
+  /** Number of rows carrying this key in the report it was found in. */
+  rowCount: number;
+  /** Excel row numbers (header = row 1) of those rows. */
+  excelRows: number[];
+  /** 'case': the other report has the same text with different letter case. */
+  hint?: 'case';
+}
+
+export type CheckLevel = 'pipeline' | 'piperun';
+
+export interface Comparison {
+  id: string;
+  level: CheckLevel;
+  a: { type: ReportType; label: string };
+  b: { type: ReportType; label: string };
+  common: number;
+  onlyA: KeyItem[];
+  onlyB: KeyItem[];
+}
