@@ -35,3 +35,17 @@ details { margin-top: 6px; color: var(--muted); }
 button { cursor: pointer; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
 .pending { color: var(--muted); padding: 24px; text-align: center; }
 @media (max-width: 600px) { #app { padding: 12px; } }
+.step.clickable { cursor: pointer; color: var(--text); }
+.step.disabled { cursor: not-allowed; }
+.bar { margin: 4px 0 8px; }
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-top: 8px; }
+.side { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.side-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 6px; }
+.list { overflow: auto; max-height: 340px; }
+.list table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.list th, .list td { text-align: left; padding: 2px 8px 2px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.list td.key { word-break: break-all; font-family: ui-monospace, Consolas, monospace; }
+.list td.hint { color: var(--warn); }
+.ok { color: var(--ok); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.meta { color: var(--muted); }

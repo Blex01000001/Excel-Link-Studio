@@ -2,7 +2,9 @@ import './style.css';
 import EngineWorker from '../worker/engine.worker?worker&inline';
 import type { WorkerRequest, WorkerResponse } from '../worker/protocol';
 import type { EncodingMode, ReportConfig, ReportStats } from '../core/types';
-import { renderCard, TYPE_LABEL, type CardState } from './reportCard';
+import { TYPE_LABEL } from '../core/schema/labels';
+import { renderCard, type CardState } from './reportCard';
+import { renderCheck, type CheckState } from './checkView';
 
 const STEPS = ['1 報表', '2 串接檢查', '3 選欄位', '4 預覽與匯出'];
 
@@ -22,10 +24,44 @@ export function startApp(root: HTMLElement): void {
 
   root.innerHTML = `
     <h1>Excel Link Studio</h1>
-    <div class="steps">${STEPS.map((s, i) => `<span class="step ${i === 0 ? 'active' : 'todo'}">${s}</span>`).join('')}</div>
-    <div class="drop" id="drop">把 Smart 3D 匯出的 CSV 拖到這裡
+    <div class="steps" id="steps"></div>
+    <div id="panel1"><div class="drop" id="drop">把 Smart 3D 匯出的 CSV 拖到這裡
       <button id="pick">選擇檔案…</button><input id="input" type="file" accept=".csv,text/csv" multiple hidden></div>
-    <div class="cards" id="cards"></div>`;
+    <div class="cards" id="cards"></div></div>
+    <div id="panel2" hidden></div>`;
+  const stepsEl = root.querySelector<HTMLElement>('#steps')!;
+  const panel1 = root.querySelector<HTMLElement>('#panel1')!;
+  const panel2 = root.querySelector<HTMLElement>('#panel2')!;
+  let step = 0;
+  let check: CheckState | null = null;
+
+  function renderSteps() {
+    stepsEl.replaceChildren(
+      ...STEPS.map((label, i) => {
+        const enabled = i === 0 || (i === 1 && files.size > 0);
+        const s = document.createElement('span');
+        s.className = `step ${i === step ? 'active' : enabled ? 'clickable' : 'todo disabled'}`;
+        s.textContent = label;
+        if (enabled) s.onclick = () => { step = i; renderAll(); };
+        return s;
+      }),
+    );
+  }
+  function renderPanels() {
+    panel1.hidden = step !== 0;
+    panel2.hidden = step !== 1;
+    if (step === 1) panel2.replaceChildren(renderCheck(check, { onExport }));
+  }
+  function renderAll() {
+    if (files.size === 0) step = 0;
+    renderSteps();
+    renderPanels();
+  }
+
+  let exportToken = 0;
+  function onExport(targets: { comparisonId: string; side: 'a' | 'b' }[], fileName: string) {
+    send({ type: 'exportCheck', token: ++exportToken, targets, fileName });
+  }
   const drop = root.querySelector<HTMLElement>('#drop')!;
   const input = root.querySelector<HTMLInputElement>('#input')!;
   const cardsEl = root.querySelector<HTMLElement>('#cards')!;
@@ -49,12 +85,16 @@ export function startApp(root: HTMLElement): void {
         return renderCard(f, { onConfig, onEncoding, onRemove });
       }),
     );
+    renderAll();
   }
 
   function analyze() {
     const configs: Record<number, ReportConfig> = {};
     for (const [id, f] of files) configs[id] = f.config;
     send({ type: 'analyze', token: ++token, configs });
+    check = null;
+    send({ type: 'check', token, configs });
+    if (step === 1) renderPanels();
   }
 
   function onConfig(id: number, cfg: ReportConfig) {
@@ -100,6 +140,12 @@ export function startApp(root: HTMLElement): void {
         if (f) f.stats = s as ReportStats;
       }
       render();
+    } else if (m.type === 'check') {
+      if (m.token !== token) return;
+      check = { comparisons: m.comparisons, notes: m.notes };
+      if (step === 1) renderPanels();
+    } else if (m.type === 'exportCheck') {
+      download(m.bytes, m.fileName);
     } else {
       alert(`處理失敗：${m.message}`);
     }
@@ -117,4 +163,17 @@ export function startApp(root: HTMLElement): void {
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer) addFiles(e.dataTransfer.files); };
   input.onchange = () => { if (input.files) addFiles(input.files); input.value = ''; };
+  renderAll();
+}
+
+function download(bytes: Uint8Array, fileName: string): void {
+  const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

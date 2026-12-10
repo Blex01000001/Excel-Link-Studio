@@ -1,15 +1,9 @@
 import type { ReportConfig, ReportStats, ReportType } from '../core/types';
 import type { EncodingMode } from '../core/types';
+import { TYPE_LABEL } from '../core/schema/labels';
 import type { FileSummary } from '../worker/protocol';
 
-export const TYPE_LABEL: Record<ReportType, string> = {
-  pipeline: 'Pipeline',
-  piperun: 'Piperun',
-  pipepart: 'Pipe Part Length',
-  instrument: 'Instrument',
-  support: 'Piping Support',
-  unknown: '未辨識',
-};
+export { TYPE_LABEL };
 const ENC_LABEL: Record<string, string> = { 'utf-8': 'UTF-8', 'utf-8-bom': 'UTF-8 (BOM)', big5: 'Big5' };
 
 export interface CardState {
