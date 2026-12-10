@@ -110,3 +110,54 @@ export interface Comparison {
   onlyA: KeyItem[];
   onlyB: KeyItem[];
 }
+
+// ---- aggregation / join plan (stage 4) ----
+
+export type AggKind = 'none' | 'count' | 'sum' | 'max' | 'min' | 'first' | 'distinctJoin';
+
+/** One column of the output table. */
+export interface OutputColumn {
+  id: string;
+  /** Report the column comes from (first report of that type). */
+  source: ReportType;
+  /** Column name inside that report. */
+  column: string;
+  /** Header in the output. */
+  label: string;
+  /** 'none' = plain value (first row), used for columns that are 1:1 with the base row. */
+  agg: AggKind;
+  /** Column in the same report holding the unit (e.g. LENGTH_UNIT); used by sum / max / min. */
+  unitColumn?: string | null;
+}
+
+export interface JoinPlan {
+  /** One output row per distinct key of `report` at `level`. */
+  base: { report: ReportType; level: CheckLevel };
+  outputs: OutputColumn[];
+  /** Separator for distinctJoin; default ', '. */
+  separator?: string;
+}
+
+export type CellFlag = 'ambiguous' | 'mixedUnit' | 'nonNumeric';
+
+/** Extra info for a cell, kept sparse (most cells have none). */
+export interface CellMeta {
+  row: number;
+  col: number;
+  unit?: string;
+  flag?: CellFlag;
+}
+
+export interface JoinResult {
+  columns: { id: string; label: string; agg: AggKind }[];
+  /** rows[r][c]: numbers only for count / sum / numeric max / min, everything else text. */
+  rows: (string | number)[][];
+  /** Base key of every output row ([Pipeline] or [Pipeline, Piperun]). */
+  keys: string[][];
+  meta: CellMeta[];
+  /** Per output column id: how many cells carry each flag. */
+  flagCounts: Record<string, Partial<Record<CellFlag, number>>>;
+  notes: string[];
+}
+
+export type JoinOutcome = { ok: true; result: JoinResult } | { ok: false; errors: string[] };

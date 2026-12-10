@@ -25,3 +25,20 @@ export function guessConfig(type: ReportType, columns: ColumnInfo[]): ReportConf
     },
   };
 }
+
+/**
+ * Suggest the unit column for a value column: a column whose name contains "unit" and shares a
+ * prefix of at least 3 letters with the value column (LENGTH(Pipe Part) -> LENGTH_UNIT, NPD -> NPDUnit).
+ */
+export function guessUnitColumn(columns: ColumnInfo[], valueColumn: string): string | null {
+  const v = normName(valueColumn);
+  let best: { name: string; len: number } | null = null;
+  for (const c of columns) {
+    const n = normName(c.name);
+    if (c.name === valueColumn || !n.includes('unit')) continue;
+    let k = 0;
+    while (k < n.length && k < v.length && n[k] === v[k]) k++;
+    if (k >= 3 && (!best || k > best.len)) best = { name: c.name, len: k };
+  }
+  return best ? best.name : null;
+}
