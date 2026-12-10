@@ -1,5 +1,5 @@
 import type {
-  CellMeta, CellFlag, CheckLevel, ColumnInfo, DetectedEncoding, DroppedColumn, EncodingMode, JoinPlan, KeyItem, ReportConfig, ReportStats, ReportType, TypeDetection,
+  AggKind, CellMeta, CellFlag, CheckLevel, ColumnInfo, DetectedEncoding, DroppedColumn, EncodingMode, JoinPlan, KeyItem, ReportConfig, ReportStats, ReportType, TypeDetection,
 } from '../core/types';
 import type { Side } from '../core/export/checkExport';
 
@@ -12,6 +12,10 @@ export type WorkerRequest =
   | { type: 'check'; token: number; configs: Record<number, ReportConfig> }
   /** Build the output table for a plan; the full result stays in the worker. */
   | { type: 'join'; token: number; plan: JoinPlan; configs: Record<number, ReportConfig> }
+  /** Full output table for the step 4 preview (the join is recomputed: the worker keeps no stale result). */
+  | { type: 'joinData'; token: number; plan: JoinPlan; configs: Record<number, ReportConfig> }
+  /** xlsx of the output table; `rowOrder` = original row indexes to export, in order (e.g. filtered / sorted preview). */
+  | { type: 'exportJoin'; token: number; plan: JoinPlan; configs: Record<number, ReportConfig>; rowOrder: number[] | null; fileName: string }
   /** Build one xlsx with a sheet per target; targets refer to comparisons from the latest check. */
   | { type: 'exportCheck'; token: number; targets: { comparisonId: string; side: Side }[]; fileName: string };
 
@@ -60,5 +64,18 @@ export type WorkerResponse =
       notes: string[];
     }
   | { type: 'join'; token: number; ok: false; errors: string[] }
+  | {
+      type: 'joinData';
+      token: number;
+      ok: true;
+      columns: { id: string; label: string; agg: AggKind }[];
+      rows: (string | number)[][];
+      meta: CellMeta[];
+      flagCounts: Record<string, Partial<Record<CellFlag, number>>>;
+      notes: string[];
+    }
+  | { type: 'joinData'; token: number; ok: false; errors: string[] }
+  | { type: 'exportJoin'; token: number; ok: true; fileName: string; bytes: Uint8Array }
+  | { type: 'exportJoin'; token: number; ok: false; errors: string[] }
   | { type: 'exportCheck'; token: number; fileName: string; bytes: Uint8Array }
   | { type: 'error'; fileId?: number; message: string };

@@ -5,6 +5,7 @@ import { detectReportType } from '../core/schema/reportType';
 import { runJoin } from '../core/aggregate/plan';
 import { planComparisons, type ReportInput } from '../core/join/check';
 import { checkSheet } from '../core/export/checkExport';
+import { joinSheets } from '../core/export/joinExport';
 import { buildXlsx } from '../core/export/xlsx';
 import type { Comparison, ReportConfig, ReportStats, ReportType, Table } from '../core/types';
 import { CHECK_PREVIEW_LIMIT, JOIN_PREVIEW_ROWS, type WorkerRequest, type WorkerResponse } from './protocol';
@@ -93,6 +94,20 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
           flagCounts: r.flagCounts,
           notes: r.notes,
         });
+      }
+    } else if (req.type === 'joinData') {
+      const outcome = runJoin(req.plan, selectReports(req.configs).reports);
+      if (!outcome.ok) post({ type: 'joinData', token: req.token, ok: false, errors: outcome.errors });
+      else {
+        const r = outcome.result;
+        post({ type: 'joinData', token: req.token, ok: true, columns: r.columns, rows: r.rows, meta: r.meta, flagCounts: r.flagCounts, notes: r.notes });
+      }
+    } else if (req.type === 'exportJoin') {
+      const outcome = runJoin(req.plan, selectReports(req.configs).reports);
+      if (!outcome.ok) post({ type: 'exportJoin', token: req.token, ok: false, errors: outcome.errors });
+      else {
+        const bytes = buildXlsx(joinSheets(outcome.result, req.plan, req.rowOrder ?? undefined));
+        post({ type: 'exportJoin', token: req.token, ok: true, fileName: req.fileName, bytes });
       }
     } else if (req.type === 'exportCheck') {
       const sheets = req.targets.flatMap((t) => {
