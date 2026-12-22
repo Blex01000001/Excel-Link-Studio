@@ -12,6 +12,7 @@
 - `xlsx@0.18.5`（npm 最後版）有已公告的高風險漏洞，影響「讀取不受信任的檔案」；本專案只用它寫出 xlsx，不讀，風險有限。
 - bundle 內含 `fetch` / `XMLHttpRequest` 字串（Papa Parse、SheetJS 的遠端功能），不會被呼叫；CSP 設 `connect-src 'none'` 作為雙重保護。
 - Worker 必須用 IIFE 格式，ES module 格式的 inline Worker 在 `file://` 會靜默失敗。
+- GitHub Pages（`deploy-pages.yml`）：Settings → Pages 的 Source 須為 GitHub Actions；實際網址尚未驗證，首次發佈後需確認一次。
 - 檔案中間的空白列會保留（只忽略結尾空白列）；若實際報表會出現，需決定是否一併略過。
 - 只支援逗號分隔；分號或 Tab 分隔的 CSV 目前不會被辨識。
 - UTF-16 編碼不支援（自動偵測只在 UTF-8 與 Big5 之間判斷）。

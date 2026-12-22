@@ -1,8 +1,10 @@
 // Browser smoke test of the BUILT file (dist/index.html): opens it from file://, runs the four steps
-// on samples/, checks the key numbers and that nothing but local file/blob URLs was ever requested.
-// Needs Playwright with Chromium (not a project dependency):  npm run build && npm run smoke
+// on samples/, checks the key numbers and that nothing but the page itself and blob URLs was ever requested.
+// With --http it is served from a local server under /Excel-Link-Studio/, like on GitHub Pages.
+// Needs Playwright with Chromium (not a project dependency):  npm run build && npm run smoke [-- --http]
 import { createRequire } from 'node:module';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 
 let chromium;
@@ -15,6 +17,19 @@ try {
 const file = resolve('dist/index.html');
 if (!existsSync(file)) { console.error('dist/index.html not found: run npm run build first'); process.exit(2); }
 
+let pageUrl = 'file://' + file;
+let server;
+if (process.argv.includes('--http')) {
+  const path = '/Excel-Link-Studio/';
+  server = createServer((req, res) => {
+    if (req.url !== path) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(readFileSync(file));
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  pageUrl = `http://127.0.0.1:${server.address().port}${path}`;
+}
+console.log(`testing ${pageUrl}`);
+
 const SAMPLES = ['Pipeline', 'Piperun', 'Pipe_Part_Length', 'Instrument', 'Piping_Support'].map((n) => `samples/${n}_Report_sample.csv`);
 const failures = [];
 const check = (name, ok, detail = '') => { console.log(`${ok ? '✓' : '✗'} ${name}${ok ? '' : ' ' + detail}`); if (!ok) failures.push(name); };
@@ -26,7 +41,7 @@ page.on('request', (r) => requests.push(r.url()));
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('dialog', (d) => { errors.push('dialog: ' + d.message()); void d.dismiss(); });
 
-await page.goto('file://' + file);
+await page.goto(pageUrl);
 await page.setInputFiles('#input', SAMPLES);
 await page.waitForFunction(() => document.querySelectorAll('.card').length === 5 && !document.body.innerText.includes('計算中'));
 const types = await page.$$eval('#cards .card', (cs) => cs.map((c) => c.querySelector('select').selectedOptions[0].textContent));
@@ -63,8 +78,19 @@ await page.waitForFunction(() => document.querySelector('.join-status')?.innerTe
 const prev = await page.$eval('.join-status', (e) => e.innerText);
 check('Piperun base: 6 rows', prev.includes('共 6 列'), prev);
 
-check('only local file / blob requests', requests.every((u) => u.startsWith('file:') || u.startsWith('blob:')), requests.filter((u) => !u.startsWith('file:') && !u.startsWith('blob:')).join());
+const unexpected = requests.filter((u) => u !== pageUrl && !u.startsWith('blob:'));
+check('only the page itself and blob URLs requested', unexpected.length === 0, unexpected.join());
+const blocked = await page.evaluate(async (url) => {
+  const violation = new Promise((done) => {
+    document.addEventListener('securitypolicyviolation', (e) => done(e.effectiveDirective), { once: true });
+    setTimeout(() => done('none'), 2000);
+  });
+  await fetch(url).catch(() => {});
+  return violation;
+}, pageUrl);
+check('CSP blocks network requests', blocked === 'connect-src', blocked);
 check('no page errors', errors.length === 0, errors.join());
 await browser.close();
+server?.close();
 if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
 console.log('\nsmoke test passed');
