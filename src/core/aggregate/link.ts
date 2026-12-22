@@ -50,7 +50,7 @@ export function buildLink(source: ReportInput, base: ReportInput, level: CheckLe
 
   // ---- level piperun ----
   const pr = colIndex(source, source.config.keyColumns.piperun);
-  if (source.type === 'pipepart') return buildPipePartLink(source, base, pl);
+  if (source.type === 'pipepart') return buildPipePartLink(source, base);
 
   if (pr >= 0) {
     const map = new Map<string, number[]>();
@@ -70,42 +70,89 @@ export function buildLink(source: ReportInput, base: ReportInput, level: CheckLe
   return `「${TYPE_LABEL[source.type]}」報表沒有 Piperun 欄，無法以 Piperun 為基準取值`;
 }
 
-function buildPipePartLink(pp: ReportInput, base: ReportInput, ppPipeline: number): Link | string {
-  if (base.type !== 'piperun') return 'Pipe Part 只能在以 Piperun 報表為基準時對應到 Piperun';
-  const bPl = colIndex(base, base.config.keyColumns.pipeline);
-  const bPr = colIndex(base, base.config.keyColumns.piperun);
-  const bNpd = colIndex(base, base.config.matchColumns.npd);
-  const bCls = colIndex(base, base.config.matchColumns.class);
+/** A Piperun that a Pipe Part row fits. */
+export interface RunCandidate {
+  /** Composite (Pipeline, Piperun) key. */
+  key: string;
+  piperun: string;
+  /** Excel row numbers (header = row 1) of this run in the Piperun report. */
+  excelRows: number[];
+}
+
+export type NoMatchReason =
+  | { kind: 'blank'; fields: ('Pipeline' | 'NPD' | 'CLASS')[] }
+  /** The Piperun report has no run of this Pipeline at all. */
+  | { kind: 'noPipeline' }
+  /** The Pipeline has runs, but none with this NPD + CLASS. */
+  | { kind: 'noSpec' };
+
+/** Result for one Pipe Part row: 1 candidate = assigned, several = ambiguous, 0 = fits none. */
+export interface PipePartMatch {
+  candidates: RunCandidate[];
+  reason?: NoMatchReason;
+}
+
+/**
+ * Approximate match of every Pipe Part row (same order as the table) to the Piperuns with the same
+ * Pipeline + NPD + CLASS/SpecName. The join and the detail export both use this, so they always agree.
+ * Returns an error string when a needed column is not set.
+ */
+export function matchPipeParts(pp: ReportInput, runs: ReportInput): PipePartMatch[] | string {
+  const bPl = colIndex(runs, runs.config.keyColumns.pipeline);
+  const bPr = colIndex(runs, runs.config.keyColumns.piperun);
+  const bNpd = colIndex(runs, runs.config.matchColumns.npd);
+  const bCls = colIndex(runs, runs.config.matchColumns.class);
+  const pPl = colIndex(pp, pp.config.keyColumns.pipeline);
   const pNpd = colIndex(pp, pp.config.matchColumns.npd);
   const pCls = colIndex(pp, pp.config.matchColumns.class);
+  if (pPl < 0) return `「${TYPE_LABEL[pp.type]}」報表尚未指定 Pipeline 鍵欄`;
   if ([bPl, bPr, bNpd, bCls].some((i) => i < 0)) return 'Piperun 報表需指定 Pipeline、Piperun、NPD、SpecName 欄才能對應 Pipe Part';
   if (pNpd < 0 || pCls < 0) return 'Pipe Part 報表需指定 NPD、CLASS 欄才能對應 Piperun';
 
   const trio = (a: string, b: string, c: string) => [a, b, c].join('\u0001');
 
   // (Pipeline, Npd, SpecName) -> the distinct Piperuns that carry it
-  const runsOf = new Map<string, Set<string>>();
-  for (const r of base.table.rows) {
+  const runsOf = new Map<string, RunCandidate[]>();
+  const pipelines = new Set<string>();
+  runs.table.rows.forEach((r, i) => {
     const a = cell(r, bPl), p = cell(r, bPr), n = cell(r, bNpd), c = cell(r, bCls);
-    if (!a || !p || !n || !c) continue;
+    if (a && p) pipelines.add(a);
+    if (!a || !p || !n || !c) return;
     const k = trio(a, n, c);
-    const s = runsOf.get(k);
-    if (s) s.add(compositeKey(a, p));
-    else runsOf.set(k, new Set([compositeKey(a, p)]));
-  }
+    const key = compositeKey(a, p);
+    let list = runsOf.get(k);
+    if (!list) runsOf.set(k, (list = []));
+    const known = list.find((x) => x.key === key);
+    if (known) known.excelRows.push(i + 2);
+    else list.push({ key, piperun: p, excelRows: [i + 2] });
+  });
+
+  return pp.table.rows.map((r) => {
+    const a = cell(r, pPl), n = cell(r, pNpd), c = cell(r, pCls);
+    if (!a || !n || !c) {
+      const fields = ([['Pipeline', a], ['NPD', n], ['CLASS', c]] as const).filter(([, v]) => !v).map(([f]) => f);
+      return { candidates: [], reason: { kind: 'blank', fields } };
+    }
+    const candidates = runsOf.get(trio(a, n, c));
+    return candidates ? { candidates } : { candidates: [], reason: { kind: pipelines.has(a) ? 'noSpec' : 'noPipeline' } };
+  });
+}
+
+function buildPipePartLink(pp: ReportInput, base: ReportInput): Link | string {
+  if (base.type !== 'piperun') return 'Pipe Part 只能在以 Piperun 報表為基準時對應到 Piperun';
+  const matches = matchPipeParts(pp, base);
+  if (typeof matches === 'string') return matches;
 
   const assigned = new Map<string, number[]>();
   const ambiguous = new Map<string, number>();
   let unmatched = 0;
   let ambiguousRows = 0;
-  pp.table.rows.forEach((r, i) => {
-    const a = cell(r, ppPipeline), n = cell(r, pNpd), c = cell(r, pCls);
-    const runs = a && n && c ? runsOf.get(trio(a, n, c)) : undefined;
-    if (!runs) unmatched++;
-    else if (runs.size === 1) push(assigned, [...runs][0], i);
+  matches.forEach(({ candidates }, i) => {
+    if (candidates.length === 0) unmatched++;
+    else if (candidates.length === 1) push(assigned, candidates[0].key, i);
     else {
       ambiguousRows++;
-      for (const run of runs) ambiguous.set(run, (ambiguous.get(run) ?? 0) + 1);
+      for (const run of candidates) ambiguous.set(run.key, (ambiguous.get(run.key) ?? 0) + 1);
     }
   });
 

@@ -2,6 +2,7 @@ import type {
   AggKind, CellMeta, CellFlag, CheckLevel, ColumnInfo, DetectedEncoding, DroppedColumn, EncodingMode, JoinPlan, KeyItem, ReportConfig, ReportStats, ReportType, TypeDetection,
 } from '../core/types';
 import type { Side } from '../core/export/checkExport';
+import type { PipePartCounts } from '../core/export/pipePartExport';
 
 // The worker owns the parsed tables; the UI only ever receives summaries.
 export type WorkerRequest =
@@ -17,7 +18,9 @@ export type WorkerRequest =
   /** xlsx of the output table; `rowOrder` = original row indexes to export, in order (e.g. filtered / sorted preview). */
   | { type: 'exportJoin'; token: number; plan: JoinPlan; configs: Record<number, ReportConfig>; rowOrder: number[] | null; fileName: string }
   /** Build one xlsx with a sheet per target; targets refer to comparisons from the latest check. */
-  | { type: 'exportCheck'; token: number; targets: { comparisonId: string; side: Side }[]; fileName: string };
+  | { type: 'exportCheck'; token: number; targets: { comparisonId: string; side: Side }[]; fileName: string }
+  /** xlsx listing the Pipe Part rows that fit several Piperuns or none (recomputed, like exportJoin). */
+  | { type: 'exportPipePart'; token: number; configs: Record<number, ReportConfig>; fileName: string };
 
 export interface FileSummary {
   fileId: number;
@@ -45,13 +48,15 @@ export interface ComparisonSummary {
   previewA: KeyItem[];
   previewB: KeyItem[];
 }
+/** Pipe Part -> Piperun approximate match; null when one of the two reports is not loaded. */
+export type PipePartSummary = PipePartCounts | { error: string } | null;
 export const CHECK_PREVIEW_LIMIT = 200;
 export const JOIN_PREVIEW_ROWS = 100;
 
 export type WorkerResponse =
   | { type: 'readCsv'; fileId: number; summary: FileSummary }
   | { type: 'analyze'; token: number; stats: Record<number, ReportStats> }
-  | { type: 'check'; token: number; comparisons: ComparisonSummary[]; notes: string[] }
+  | { type: 'check'; token: number; comparisons: ComparisonSummary[]; pipePart: PipePartSummary; notes: string[] }
   | {
       type: 'join';
       token: number;
@@ -78,4 +83,6 @@ export type WorkerResponse =
   | { type: 'exportJoin'; token: number; ok: true; fileName: string; bytes: Uint8Array }
   | { type: 'exportJoin'; token: number; ok: false; errors: string[] }
   | { type: 'exportCheck'; token: number; fileName: string; bytes: Uint8Array }
+  | { type: 'exportPipePart'; token: number; ok: true; fileName: string; bytes: Uint8Array }
+  | { type: 'exportPipePart'; token: number; ok: false; errors: string[] }
   | { type: 'error'; fileId?: number; message: string };

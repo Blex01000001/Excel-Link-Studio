@@ -165,6 +165,7 @@ export function renderStep3(api: Step3Api): { root: HTMLElement; setJoin(s: Join
       const parts = [fc.ambiguous && `${fc.ambiguous} 格無法唯一對應`, fc.mixedUnit && `${fc.mixedUnit} 格單位不一致`, fc.nonNumeric && `${fc.nonNumeric} 格含非數字值`].filter(Boolean);
       status.appendChild(el('div', 'note warn', `⚠「${label}」：${parts.join('、')}`));
     }
+    if (Object.values(s.flagCounts).some((f) => f.ambiguous)) status.appendChild(el('div', 'meta', '「無法唯一對應」的 Pipe Part 明細可在步驟 2 匯出'));
     status.appendChild(miniPreview(s));
   };
   /** Call once `root` is in the document: scrolling cannot be restored on a detached element. */
