@@ -1,14 +1,17 @@
 import { checkFileName, type Side } from '../core/export/checkExport';
+import { PIPE_PART_FILE_NAME } from '../core/export/pipePartExport';
 import type { KeyItem } from '../core/types';
-import { CHECK_PREVIEW_LIMIT, type ComparisonSummary } from '../worker/protocol';
+import { CHECK_PREVIEW_LIMIT, type ComparisonSummary, type PipePartSummary } from '../worker/protocol';
 
 export interface CheckState {
   comparisons: ComparisonSummary[];
+  pipePart: PipePartSummary;
   notes: string[];
 }
 
 export interface CheckHandlers {
   onExport(targets: { comparisonId: string; side: Side }[], fileName: string): void;
+  onExportPipePart(fileName: string): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -56,6 +59,25 @@ function side(c: ComparisonSummary, which: Side, h: CheckHandlers): HTMLElement 
   return box;
 }
 
+function pipePartCard(p: NonNullable<PipePartSummary>, h: CheckHandlers): HTMLElement {
+  const card = el('div', 'card');
+  card.id = 'pipePartMatch';
+  const head = card.appendChild(el('div', 'side-head'));
+  head.appendChild(el('strong', undefined, 'Pipe Part → Piperun 對應'));
+  card.appendChild(el('div', 'meta', '以 Pipeline + NPD + CLASS/SpecName 對應；以 Piperun 為基準彙總時，只計入唯一對應的列'));
+  if ('error' in p) {
+    card.appendChild(el('div', 'note warn', '⚠ ' + p.error));
+    return card;
+  }
+  const btn = el('button', undefined, '匯出明細 xlsx');
+  btn.disabled = p.ambiguous + p.unmatched === 0;
+  btn.onclick = () => h.onExportPipePart(PIPE_PART_FILE_NAME);
+  head.appendChild(btn);
+  card.appendChild(el('div', undefined, `唯一對應：${p.matched} 列｜無法唯一對應：${p.ambiguous} 列｜找不到對應：${p.unmatched} 列`));
+  if (btn.disabled) card.appendChild(el('div', 'ok', '✓ 全部唯一對應'));
+  return card;
+}
+
 export function renderCheck(st: CheckState | null, h: CheckHandlers): HTMLElement {
   const root = el('div', 'check');
   if (!st) {
@@ -88,5 +110,6 @@ export function renderCheck(st: CheckState | null, h: CheckHandlers): HTMLElemen
     card.appendChild(cols);
     root.appendChild(card);
   }
+  if (st.pipePart) root.appendChild(pipePartCard(st.pipePart, h));
   return root;
 }

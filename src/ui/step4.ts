@@ -94,6 +94,8 @@ export function renderStep4(api: Step4Api): { root: HTMLElement; setData(d: Step
     info.textContent = `共 ${total.toLocaleString()} 列 × ${d.columns.length} 欄｜點欄名排序，欄名下方輸入文字篩選`;
     for (const n of noteLines(d as JoinResult)) warnings.appendChild(el('div', 'note warn', '⚠ ' + n));
 
+    if (Object.values(d.flagCounts).some((f) => f.ambiguous)) warnings.appendChild(el('div', 'meta', '「無法唯一對應」的 Pipe Part 明細可在步驟 2 匯出'));
+
     const meta = new Map<string, CellMeta>(d.meta.map((m) => [`${m.row}:${m.col}`, m]));
     const data = d.rows.map((r, i) => {
       const o: Record<string, string | number> = { _i: i };

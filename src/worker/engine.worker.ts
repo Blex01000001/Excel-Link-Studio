@@ -2,13 +2,15 @@ import { readCsv } from '../core/csv';
 import { analyzeReport } from '../core/keys/analyze';
 import { guessConfig } from '../core/schema/keyGuess';
 import { detectReportType } from '../core/schema/reportType';
+import { matchPipeParts } from '../core/aggregate/link';
 import { runJoin } from '../core/aggregate/plan';
 import { planComparisons, type ReportInput } from '../core/join/check';
 import { checkSheet } from '../core/export/checkExport';
 import { joinSheets } from '../core/export/joinExport';
+import { countMatches, pipePartSheets } from '../core/export/pipePartExport';
 import { buildXlsx } from '../core/export/xlsx';
 import type { Comparison, ReportConfig, ReportStats, ReportType, Table } from '../core/types';
-import { CHECK_PREVIEW_LIMIT, JOIN_PREVIEW_ROWS, type WorkerRequest, type WorkerResponse } from './protocol';
+import { CHECK_PREVIEW_LIMIT, JOIN_PREVIEW_ROWS, type PipePartSummary, type WorkerRequest, type WorkerResponse } from './protocol';
 
 const post = (m: WorkerResponse) => (self as unknown as Worker).postMessage(m);
 const tables = new Map<number, Table>();
@@ -27,6 +29,12 @@ function selectReports(configs: Record<number, ReportConfig>): { reports: Partia
     else if (!reports[cfg.type]) reports[cfg.type] = { type: cfg.type, table, config: cfg };
   }
   return { reports, notes: [...new Set(notes)] };
+}
+
+function pipePartSummary({ pipepart, piperun }: Partial<Record<ReportType, ReportInput>>): PipePartSummary {
+  if (!pipepart || !piperun) return null;
+  const m = matchPipeParts(pipepart, piperun);
+  return typeof m === 'string' ? { error: m } : countMatches(m);
 }
 
 self.onmessage = (e: MessageEvent<WorkerRequest>) => {
@@ -70,6 +78,7 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
         type: 'check',
         token: req.token,
         notes: notes.concat(plan.notes),
+        pipePart: pipePartSummary(reports),
         comparisons: plan.comparisons.map((c) => ({
           id: c.id, level: c.level, a: c.a, b: c.b, common: c.common,
           onlyACount: c.onlyA.length, onlyBCount: c.onlyB.length,
@@ -109,6 +118,11 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
         const bytes = buildXlsx(joinSheets(outcome.result, req.plan, req.rowOrder ?? undefined));
         post({ type: 'exportJoin', token: req.token, ok: true, fileName: req.fileName, bytes });
       }
+    } else if (req.type === 'exportPipePart') {
+      const { pipepart, piperun } = selectReports(req.configs).reports;
+      const m = pipepart && piperun ? matchPipeParts(pipepart, piperun) : '需要同時載入 Pipe Part Length 與 Piperun 報表';
+      if (typeof m === 'string') post({ type: 'exportPipePart', token: req.token, ok: false, errors: [m] });
+      else post({ type: 'exportPipePart', token: req.token, ok: true, fileName: req.fileName, bytes: buildXlsx(pipePartSheets(pipepart!.table, m)) });
     } else if (req.type === 'exportCheck') {
       const sheets = req.targets.flatMap((t) => {
         const c = lastComparisons.get(t.comparisonId);

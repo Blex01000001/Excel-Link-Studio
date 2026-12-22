@@ -231,7 +231,7 @@ export function startApp(root: HTMLElement): void {
     panel2.hidden = step !== 1;
     panel3.hidden = step !== 2;
     panel4.hidden = step !== 3;
-    if (step === 1) panel2.replaceChildren(renderCheck(check, { onExport }));
+    if (step === 1) panel2.replaceChildren(renderCheck(check, { onExport, onExportPipePart }));
     if (step === 2) {
       step3 = renderStep3(step3Api);
       panel3.replaceChildren(step3.root);
@@ -248,6 +248,9 @@ export function startApp(root: HTMLElement): void {
   let exportToken = 0;
   function onExport(targets: { comparisonId: string; side: 'a' | 'b' }[], fileName: string) {
     send({ type: 'exportCheck', token: ++exportToken, targets, fileName });
+  }
+  function onExportPipePart(fileName: string) {
+    send({ type: 'exportPipePart', token: ++exportToken, configs: currentConfigs(), fileName });
   }
   const drop = root.querySelector<HTMLElement>('#drop')!;
   const input = root.querySelector<HTMLInputElement>('#input')!;
@@ -339,7 +342,7 @@ export function startApp(root: HTMLElement): void {
       if (changed) sendJoin();
     } else if (m.type === 'check') {
       if (m.token !== token) return;
-      check = { comparisons: m.comparisons, notes: m.notes };
+      check = { comparisons: m.comparisons, pipePart: m.pipePart, notes: m.notes };
       if (step === 1) renderPanels();
     } else if (m.type === 'exportCheck') {
       download(m.bytes, m.fileName);
@@ -350,7 +353,7 @@ export function startApp(root: HTMLElement): void {
       if (step === 2) step3?.setJoin(m);
     } else if (m.type === 'joinData') {
       if (m.token === dataToken) step4?.setData(m.ok ? m : { errors: m.errors });
-    } else if (m.type === 'exportJoin') {
+    } else if (m.type === 'exportJoin' || m.type === 'exportPipePart') {
       if (m.ok) download(m.bytes, m.fileName);
       else notify(m.errors, true);
     } else {
