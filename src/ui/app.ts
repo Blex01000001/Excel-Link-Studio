@@ -1,10 +1,12 @@
 import './style.css';
 import EngineWorker from '../worker/engine.worker?worker&inline';
-import type { WorkerRequest, WorkerResponse } from '../worker/protocol';
-import type { EncodingMode, ReportConfig, ReportStats } from '../core/types';
+import { MAX_SHEETS, type LinkRelations, type WorkerRequest, type WorkerResponse } from '../worker/protocol';
+import type { EncodingMode, ReportConfig, ReportLink, ReportStats } from '../core/types';
 import { TYPE_LABEL } from '../core/schema/labels';
 import { renderCard, type CardState } from './reportCard';
 import { renderCheck, type CheckState } from './checkView';
+import { renderLinks } from './linkView';
+import { findLink, setLink } from '../core/join/links';
 import * as P from './plan';
 import { renderStep3, type JoinStatus } from './step3';
 import { renderStep4 } from './step4';
@@ -13,7 +15,7 @@ import {
 } from '../core/config/settings';
 import type { FileSummary } from '../worker/protocol';
 
-const STEPS = ['1 報表', '2 串接檢查', '3 選欄位', '4 預覽與匯出'];
+const STEPS = ['1 報表', '2 欄位對應與檢查', '3 選欄位', '4 預覽與匯出'];
 
 /** A dropped file and how to decode it; exists from the moment of the drop. */
 interface Source {
@@ -35,8 +37,8 @@ export function startApp(root: HTMLElement): void {
         <input id="settingsInput" type="file" accept=".json,application/json" hidden></div></div>
     <div id="notice"></div>
     <div class="steps" id="steps"></div>
-    <div id="panel1"><div class="drop" id="drop">把 Smart 3D 匯出的 CSV 拖到這裡
-      <button id="pick">選擇檔案…</button><input id="input" type="file" accept=".csv,text/csv" multiple hidden></div>
+    <div id="panel1"><div class="drop" id="drop">把 Smart 3D 匯出的 Excel（.xlsx）或 CSV 拖到這裡
+      <button id="pick">選擇檔案…</button><input id="input" type="file" accept=".xlsx,.xlsm,.csv,text/csv" multiple hidden></div>
     <div class="cards" id="cards"></div></div>
     <div id="panel2" hidden></div>
     <div id="panel3" hidden></div>
@@ -49,6 +51,9 @@ export function startApp(root: HTMLElement): void {
   const noticeEl = root.querySelector<HTMLElement>('#notice')!;
   let step = 0;
   let check: CheckState | null = null;
+  /** Column pairs the user chose in step 2; report pairs that are not listed use the automatic columns. */
+  let links: ReportLink[] = [];
+  let linkRelations: LinkRelations = { pipeline: {}, piperun: {} };
 
   // ---- step 3 state ----
   let plan = P.emptyPlan();
@@ -62,7 +67,9 @@ export function startApp(root: HTMLElement): void {
     for (const [, f] of [...files.entries()].sort((a, b) => a[0] - b[0])) {
       const t = f.config.type;
       if (t === 'unknown' || out.some((v) => v.type === t)) continue;
-      out.push({ type: t, fileName: f.summary.name, columns: f.summary.columns, config: f.config, stats: f.stats });
+      out.push({ type: t, fileName: f.summary.name, columns: f.summary.columns, config: f.config, stats: f.stats,
+        links: { pipeline: linkRelations.pipeline[t], piperun: linkRelations.piperun[t] },
+      });
     }
     return out;
   }
@@ -110,7 +117,7 @@ export function startApp(root: HTMLElement): void {
   function saveSettings() {
     const reports = reportSettings();
     if (reports.length === 0 && plan.outputs.length === 0) { notify(['還沒有可儲存的內容：請先載入報表或選擇欄位'], true); return; }
-    const text = JSON.stringify(buildSettings(reports, P.planToSettings(plan)), null, 2);
+    const text = JSON.stringify(buildSettings(reports, P.planToSettings(plan), links), null, 2);
     download(new TextEncoder().encode(text), 'excel-link-settings.json', 'application/json');
     notify([`已儲存設定：${reports.length} 份報表的鍵欄對應、${plan.outputs.length} 個輸出欄位（只含欄名，不含資料）`]);
   }
@@ -132,6 +139,7 @@ export function startApp(root: HTMLElement): void {
       lines.push(...c.lines);
     }
     for (const e of r.settings.reports) if (!used.has(e)) lines.push(`設定中的「${TYPE_LABEL[e.type]}」報表尚未載入，載入後會自動套用`);
+    links = r.settings.links ?? [];
     plan = P.planFromSettings(r.settings.plan);
     notify(
       [`已載入設定：${applied} 份報表套用鍵欄對應，${plan.outputs.length} 個輸出欄位`, ...lines],
@@ -160,14 +168,14 @@ export function startApp(root: HTMLElement): void {
         onSaveSettings: saveSettings,
         onExport: (rowOrder, fileName) => {
           const jp = P.toJoinPlan(plan);
-          if (jp) send({ type: 'exportJoin', token: ++exportJoinToken, plan: jp, configs: currentConfigs(), rowOrder, fileName });
+          if (jp) send({ type: 'exportJoin', token: ++exportJoinToken, plan: jp, configs: currentConfigs(), links, rowOrder, fileName });
         },
       });
       panel4.replaceChildren(step4.root);
       const jp = P.toJoinPlan(plan);
       if (jp) {
         step4.setData('loading');
-        send({ type: 'joinData', token: ++dataToken, plan: jp, configs: currentConfigs() });
+        send({ type: 'joinData', token: ++dataToken, plan: jp, configs: currentConfigs(), links });
       }
     }
     renderAll();
@@ -185,7 +193,7 @@ export function startApp(root: HTMLElement): void {
     joinStatus = 'pending';
     renderSteps();
     step3?.setJoin('pending');
-    send({ type: 'join', token: ++joinToken, plan: jp, configs: currentConfigs() });
+    send({ type: 'join', token: ++joinToken, plan: jp, configs: currentConfigs(), links });
   }
 
   function setPlan(next: P.PlanState, rerender = true) {
@@ -231,7 +239,11 @@ export function startApp(root: HTMLElement): void {
     panel2.hidden = step !== 1;
     panel3.hidden = step !== 2;
     panel4.hidden = step !== 3;
-    if (step === 1) panel2.replaceChildren(renderCheck(check, { onExport, onExportPipePart }));
+    if (step === 1) {
+      const editor = renderLinks(views(), links, { onPairs });
+      const customPipePart = findLink(links, 'piperun', 'pipepart') !== undefined;
+      panel2.replaceChildren(...(editor ? [editor] : []), renderCheck(check, customPipePart, { onExport, onExportPipePart }));
+    }
     if (step === 2) {
       step3 = renderStep3(step3Api);
       panel3.replaceChildren(step3.root);
@@ -250,7 +262,7 @@ export function startApp(root: HTMLElement): void {
     send({ type: 'exportCheck', token: ++exportToken, targets, fileName });
   }
   function onExportPipePart(fileName: string) {
-    send({ type: 'exportPipePart', token: ++exportToken, configs: currentConfigs(), fileName });
+    send({ type: 'exportPipePart', token: ++exportToken, configs: currentConfigs(), links, fileName });
   }
   const drop = root.querySelector<HTMLElement>('#drop')!;
   const input = root.querySelector<HTMLInputElement>('#input')!;
@@ -272,7 +284,7 @@ export function startApp(root: HTMLElement): void {
         if (f.config.type !== 'unknown' && first !== f.summary.fileId) {
           f.appWarnings.push(`已有另一份「${TYPE_LABEL[f.config.type]}」報表（${files.get(first!)!.summary.name}），之後的步驟只會使用第一份`);
         }
-        return renderCard(f, { onConfig, onEncoding, onRemove });
+        return renderCard(f, { onConfig, onEncoding, onHeaderRow, onRemove });
       }),
     );
     renderAll();
@@ -281,9 +293,9 @@ export function startApp(root: HTMLElement): void {
   function analyze() {
     const configs: Record<number, ReportConfig> = {};
     for (const [id, f] of files) configs[id] = f.config;
-    send({ type: 'analyze', token: ++token, configs });
+    send({ type: 'analyze', token: ++token, configs, links });
     check = null;
-    send({ type: 'check', token, configs });
+    send({ type: 'check', token, configs, links });
     if (step === 1) renderPanels();
     sendJoin();
   }
@@ -295,6 +307,13 @@ export function startApp(root: HTMLElement): void {
     f.stats = null;
     render();
     analyze();
+  }
+  function onPairs(a: ReportLink['a'], b: ReportLink['b'], pairs: ReportLink['pairs'] | null) {
+    links = setLink(links, a, b, pairs);
+    analyze();
+  }
+  function onHeaderRow(id: number, headerRow: number) {
+    send({ type: 'setHeaderRow', fileId: id, headerRow });
   }
   function onEncoding(id: number, mode: EncodingMode) {
     const src = sources.get(id);
@@ -310,26 +329,45 @@ export function startApp(root: HTMLElement): void {
 
   function read(id: number) {
     const src = sources.get(id)!;
-    void src.file.arrayBuffer().then((buffer) =>
-      send({ type: 'readCsv', fileId: id, name: src.file.name, buffer, encoding: src.encodingMode }, [buffer]),
-    );
+    void src.file.arrayBuffer().then((buffer) => {
+      const name = src.file.name;
+      if (isWorkbook(name)) send({ type: 'readXlsx', fileId: id, name, buffer }, [buffer]);
+      else send({ type: 'readCsv', fileId: id, name, buffer, encoding: src.encodingMode }, [buffer]);
+    });
+  }
+
+  /** Show reports the worker has read. Re-reading (e.g. a new encoding) restarts from the guess, or from the loaded settings if any. */
+  function addReports(summaries: FileSummary[]): string[] {
+    const lines: string[] = [];
+    for (const summary of summaries) {
+      const src = sources.get(summary.fileId);
+      if (!src) continue; // removed while loading
+      const fromSettings = configFromSettings(summary);
+      lines.push(...(fromSettings?.lines ?? []));
+      files.set(summary.fileId, {
+        summary, config: fromSettings?.config ?? summary.guess, stats: null, encodingMode: src.encodingMode, appWarnings: [],
+      });
+    }
+    render();
+    analyze();
+    return lines;
   }
 
   worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
     const m = e.data;
     if (m.type === 'readCsv') {
+      const lines = addReports([m.summary]);
+      if (lines.length) notify(lines, true);
+    } else if (m.type === 'readXlsx') {
       const src = sources.get(m.fileId);
-      if (!src) return; // removed while loading
-      // Re-reading (e.g. a new encoding) restarts from the guess, or from the loaded settings if any.
-      const fromSettings = configFromSettings(m.summary);
-      if (fromSettings?.lines.length) notify(fromSettings.lines, true);
-      files.set(m.fileId, {
-        summary: m.summary, config: fromSettings?.config ?? m.summary.guess, stats: null, encodingMode: src.encodingMode, appWarnings: [],
-      });
-      render();
-      analyze();
+      if (!src) return;
+      for (const sm of m.summaries) sources.set(sm.fileId, src);
+      const lines = addReports(m.summaries);
+      if (m.hidden.length) lines.push(`「${src.file.name}」的隱藏工作表未載入：${m.hidden.join('、')}`);
+      if (lines.length) notify(lines, true);
     } else if (m.type === 'analyze') {
       if (m.token !== token) return; // a newer analysis is already on its way
+      linkRelations = m.linkRelations;
       for (const [id, s] of Object.entries(m.stats)) {
         const f = files.get(Number(id));
         if (f) f.stats = s as ReportStats;
@@ -357,13 +395,15 @@ export function startApp(root: HTMLElement): void {
       if (m.ok) download(m.bytes, m.fileName);
       else notify(m.errors, true);
     } else {
-      alert(`處理失敗：${m.message}`);
+      const name = m.fileId === undefined ? undefined : sources.get(m.fileId)?.file.name;
+      notify([name ? `無法讀取「${name}」：${m.message}` : `處理失敗：${m.message}`], true);
     }
   };
 
   function addFiles(list: FileList | File[]) {
     for (const file of Array.from(list)) {
-      const id = ++nextId;
+      const id = nextId + 1;
+      nextId += isWorkbook(file.name) ? MAX_SHEETS : 1;
       sources.set(id, { file, encodingMode: 'auto' });
       read(id);
     }
@@ -383,6 +423,8 @@ export function startApp(root: HTMLElement): void {
   };
   renderAll();
 }
+
+const isWorkbook = (name: string): boolean => /\.(xlsx|xlsm|xls)$/i.test(name);
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 

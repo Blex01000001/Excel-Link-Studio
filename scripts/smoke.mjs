@@ -78,6 +78,31 @@ await page.waitForFunction(() => document.querySelector('.join-status')?.innerTe
 const prev = await page.$eval('.join-status', (e) => e.innerText);
 check('Piperun base: 6 rows', prev.includes('共 6 列'), prev);
 
+// ---- .xlsx with several sheets, a title row, and columns linked by hand ----
+const { default: XLSX } = await import('xlsx');
+const wb = XLSX.utils.book_new();
+const sheet = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
+sheet('Runs', [['Demo title'], ['Pipeline', 'Piperun', 'SpecName', 'Npd'], ['L1', '3"-A', 'S', '3'], ['L1', '2"-A', 'S', '2']]);
+sheet('Tags', [['Pipeline', 'Instrument_Tag', 'ReportingType', 'Size'], ['L1', '01', 'x', 3], ['L1', '02', 'x', 2], ['L1', '03', 'x', 2]]);
+await page.reload();
+await page.setInputFiles('#input', { name: 'demo.xlsx', mimeType: 'application/octet-stream', buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) });
+await page.waitForFunction(() => document.querySelectorAll('#cards .card').length === 2 && !document.body.innerText.includes('計算中'));
+check('xlsx: header found below the title row', await page.locator('#cards input[type=number]').first().inputValue() === '2');
+await page.click('.step:nth-child(2)');
+const link = page.locator('[data-link="piperun-instrument"]');
+for (const [n, a, b] of [[0, 'Pipeline', 'Pipeline'], [1, 'Npd', 'Size']]) {
+  await link.getByText('加一組對應欄位').click();
+  await link.locator('select').nth(n * 2).selectOption(a);
+  await link.locator('select').nth(n * 2 + 1).selectOption(b);
+}
+if (process.env.SMOKE_SHOT) await page.screenshot({ path: process.env.SMOKE_SHOT, fullPage: true });
+await page.click('.step:nth-child(3)');
+await page.selectOption('#panel3 .card select', 'piperun:piperun');
+await add('Instrument', 'Instrument_Tag');
+await page.waitForFunction(() => document.querySelectorAll('.join-status td').length === 6);
+const linked = await page.$$eval('.join-status tr', (rs) => rs.slice(1).map((r) => r.lastElementChild.textContent));
+check('xlsx: chosen columns drive the join, leading zeros kept', linked.join('|') === '01|02, 03', linked.join('|'));
+
 const unexpected = requests.filter((u) => u !== pageUrl && !u.startsWith('blob:'));
 check('only the page itself and blob URLs requested', unexpected.length === 0, unexpected.join());
 const blocked = await page.evaluate(async (url) => {

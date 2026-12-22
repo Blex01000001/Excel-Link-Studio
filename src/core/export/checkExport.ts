@@ -11,10 +11,9 @@ export function checkSheet(c: Comparison, side: Side): SheetData {
   const items: KeyItem[] = side === 'a' ? c.onlyA : c.onlyB;
   const here = side === 'a' ? c.a : c.b;
   const there = side === 'a' ? c.b : c.a;
-  const keyHeader = c.level === 'piperun' ? ['Pipeline', 'Piperun'] : ['Pipeline'];
   return {
     name: `只在${sheetLabel(here.type)} 無${sheetLabel(there.type)}`,
-    header: [...keyHeader, '所在報表', '該報表列數', 'Excel 列號', '提示'],
+    header: [...c.keyHeader, '所在報表', '該報表列數', 'Excel 列號', '提示'],
     rows: items.map((it) => [
       ...it.parts,
       here.label,

@@ -22,6 +22,8 @@ export interface Table {
   droppedColumns: DroppedColumn[];
   /** Number of blank rows removed from the end of the file. */
   trailingBlankRows: number;
+  /** Excel row number of `rows[0]` (2 when the header is the first row of the file). */
+  firstDataRow: number;
   /** Parser complaints (e.g. unbalanced quotes), human readable. */
   warnings: string[];
 }
@@ -86,9 +88,25 @@ export interface ReportStats {
   warnings: string[];
 }
 
+/** Two columns that hold the same value: `a` in the first report of a link, `b` in the second ('' = not chosen yet). */
+export interface ColumnPair {
+  a: string;
+  b: string;
+}
+
+/** Column pairs chosen by the user for two reports; they replace the automatic key columns between these two. */
+export interface ReportLink {
+  a: ReportType;
+  b: ReportType;
+  pairs: ColumnPair[];
+}
+
+/** What a user-defined link gives per base row: the most source rows on one base row, or why it cannot be used. */
+export type LinkRelation = { max: number } | { error: string };
+
 // ---- join check (stage 3) ----
 
-/** One key that exists on one side only. `parts` = [Pipeline] or [Pipeline, Piperun]. */
+/** One key that exists on one side only. `parts` lines up with Comparison.keyHeader. */
 export interface KeyItem {
   parts: string[];
   /** Number of rows carrying this key in the report it was found in. */
@@ -104,6 +122,8 @@ export type CheckLevel = 'pipeline' | 'piperun';
 export interface Comparison {
   id: string;
   level: CheckLevel;
+  /** Names of the compared key parts, e.g. [Pipeline, Piperun]. */
+  keyHeader: string[];
   a: { type: ReportType; label: string };
   b: { type: ReportType; label: string };
   common: number;

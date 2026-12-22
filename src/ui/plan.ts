@@ -2,7 +2,7 @@
 import { defaultAgg, defaultLabel, multiplicity, UNIT_AGGS } from '../core/aggregate/options';
 import type { Settings } from '../core/config/settings';
 import { guessUnitColumn } from '../core/schema/keyGuess';
-import type { AggKind, ColumnInfo, JoinPlan, OutputColumn, ReportConfig, ReportStats, ReportType } from '../core/types';
+import type { AggKind, ColumnInfo, JoinPlan, LinkRelation, OutputColumn, ReportConfig, ReportStats, ReportType } from '../core/types';
 
 /** What step 3 knows about a loaded report (the first file of each type). */
 export interface ReportView {
@@ -11,6 +11,8 @@ export interface ReportView {
   columns: ColumnInfo[];
   config: ReportConfig;
   stats: ReportStats | null;
+  /** Per base report: result of the column pairs the user chose between this report and that base. */
+  links?: Partial<Record<ReportType, LinkRelation>>;
 }
 
 export interface OutputItem extends OutputColumn {
@@ -79,7 +81,7 @@ export function outputProblem(o: OutputColumn, base: Base | null, views: ReportV
   if (!v) return '來源報表未載入';
   if (!v.columns.some((c) => c.name === o.column)) return `報表中已沒有「${o.column}」欄`;
   if (o.unitColumn && !v.columns.some((c) => c.name === o.unitColumn)) return `找不到單位欄「${o.unitColumn}」`;
-  const m = multiplicity(o.source, base, v.stats);
+  const m = multiplicity(o.source, base, v.stats, v.links?.[base.report]);
   return m.kind === 'unavailable' ? m.reason : null;
 }
 
@@ -94,7 +96,7 @@ function withAgg(item: OutputItem, agg: AggKind, columns: ColumnInfo[]): OutputI
 export function addOutput(s: PlanState, views: ReportView[], source: ReportType, column: string): PlanState {
   const v = view(views, source);
   if (!s.base || !v) return s;
-  const m = multiplicity(source, s.base, v.stats);
+  const m = multiplicity(source, s.base, v.stats, v.links?.[s.base.report]);
   if (m.kind === 'unavailable') return s;
   const agg = defaultAgg(m);
   const item = withAgg(
@@ -145,7 +147,7 @@ export function normalize(s: PlanState, views: ReportView[]): PlanState {
     outputs: s.outputs.map((o) => {
       const v = view(views, o.source);
       if (!v) return o;
-      const m = multiplicity(o.source, base, v.stats);
+      const m = multiplicity(o.source, base, v.stats, v.links?.[base.report]);
       if (m.kind === 'one' && o.agg !== 'none') return withAgg(o, 'none', v.columns);
       if (m.kind === 'many' && o.agg === 'none') return withAgg(o, defaultAgg(m), v.columns);
       return o;
