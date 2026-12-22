@@ -11,7 +11,9 @@
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
+    "fflate": "^0.8.4",
     "papaparse": "^5.7.1",
+    "saxes": "^6.0.0",
     "tabulator-tables": "^6.7.1",
     "xlsx": "^0.18.5"
   },

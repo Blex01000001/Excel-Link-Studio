@@ -22,6 +22,8 @@ export interface Table {
   droppedColumns: DroppedColumn[];
   /** Number of blank rows removed from the end of the file. */
   trailingBlankRows: number;
+  /** Excel row number of `rows[0]` (2 when the header is the first row of the file). */
+  firstDataRow: number;
   /** Parser complaints (e.g. unbalanced quotes), human readable. */
   warnings: string[];
 }
