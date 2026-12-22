@@ -12,7 +12,8 @@
 - 階段 7：大資料效能（19 萬列實測）、驗收測試（`tests/acceptance.test.ts`）、瀏覽器冒煙測試（`npm run smoke`）、README；修正大檔 `Math.max(...陣列)` 造成的堆疊溢位
 
 ## 待辦
-1. 無（各階段已完成）；尚未加 CI 工作流程。
+1. 尚未加 PR 用的 CI 工作流程（`deploy-pages.yml` 只在 push 到 `main` 或修改它本身的 PR 時執行）。
+2. GitHub Pages：Settings → Pages 的 Source 設為 GitHub Actions，首次發佈後以實際網址確認可用。
 
 ## 已知問題 / 限制
 - `xlsx@0.18.5`（npm 最後版）有已公告的高風險漏洞，影響「讀取不受信任的檔案」；本專案只用它寫出 xlsx，不讀，風險有限。
