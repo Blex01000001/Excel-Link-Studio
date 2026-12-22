@@ -1,7 +1,7 @@
 import { compositeKey, normalizeKey } from '../keys/normalize';
 import type { ReportInput } from '../join/check';
 import { TYPE_LABEL } from '../schema/labels';
-import type { CellFlag, CellMeta, JoinOutcome, JoinPlan, ReportType } from '../types';
+import type { CellFlag, CellMeta, JoinOutcome, JoinPlan, LinkRelation, ReportLink, ReportType } from '../types';
 import { aggregate, MARKER } from './funcs';
 import { buildLink, type Link } from './link';
 
@@ -26,11 +26,30 @@ function baseKeys(base: ReportInput, level: JoinPlan['base']['level']): string[]
   return keys;
 }
 
+/** For every report the user linked to a base: how many of its rows can meet on one output row. */
+export function linkRelations(base: JoinPlan['base'], reports: Reports, links: ReportLink[]): Partial<Record<ReportType, LinkRelation>> {
+  const out: Partial<Record<ReportType, LinkRelation>> = {};
+  const b = reports[base.report];
+  const keys = b ? baseKeys(b, base.level) : '';
+  if (!b || typeof keys === 'string') return out;
+  for (const l of links) {
+    const type = l.a === base.report ? l.b : l.b === base.report ? l.a : null;
+    const source = type && reports[type];
+    if (!type || !source) continue;
+    const link = buildLink(source, b, base.level, links);
+    if (typeof link === 'string') { out[type] = { error: link }; continue; }
+    let max = 0;
+    for (const k of keys) max = Math.max(max, link.get(k).rows.length);
+    out[type] = { max };
+  }
+  return out;
+}
+
 /**
  * Build the output table: one row per base key; each output column is the chosen aggregate of the
  * source rows linked to that key. Fails (with messages) instead of producing a partly wrong table.
  */
-export function runJoin(plan: JoinPlan, reports: Reports): JoinOutcome {
+export function runJoin(plan: JoinPlan, reports: Reports, links: ReportLink[] = []): JoinOutcome {
   const errors: string[] = [];
   const base = reports[plan.base.report];
   if (!base) return { ok: false, errors: [`找不到基準報表「${TYPE_LABEL[plan.base.report]}」`] };
@@ -40,23 +59,23 @@ export function runJoin(plan: JoinPlan, reports: Reports): JoinOutcome {
   if (typeof keys === 'string') return { ok: false, errors: [keys] };
 
   // One link per source report, shared by all its columns.
-  const links = new Map<ReportType, Link>();
+  const linkOf = new Map<ReportType, Link>();
   for (const o of plan.outputs) {
     const src = reports[o.source];
     if (!src) { errors.push(`欄位「${o.label}」的來源報表「${TYPE_LABEL[o.source]}」未載入`); continue; }
     if (colIndex(src, o.column) < 0) errors.push(`欄位「${o.label}」：${TYPE_LABEL[o.source]} 報表沒有「${o.column}」欄`);
     if (o.unitColumn && colIndex(src, o.unitColumn) < 0) errors.push(`欄位「${o.label}」：找不到單位欄「${o.unitColumn}」`);
-    if (!links.has(o.source)) {
-      const l = buildLink(src, base, plan.base.level);
+    if (!linkOf.has(o.source)) {
+      const l = buildLink(src, base, plan.base.level, links);
       if (typeof l === 'string') errors.push(l);
-      else links.set(o.source, l);
+      else linkOf.set(o.source, l);
     }
   }
   if (errors.length) return { ok: false, errors: [...new Set(errors)] };
 
   const cols = plan.outputs.map((o) => ({
     o,
-    link: links.get(o.source)!,
+    link: linkOf.get(o.source)!,
     src: reports[o.source]!,
     vi: colIndex(reports[o.source]!, o.column),
     ui: o.unitColumn ? colIndex(reports[o.source]!, o.unitColumn) : -1,
@@ -90,7 +109,7 @@ export function runJoin(plan: JoinPlan, reports: Reports): JoinOutcome {
     rows.push(out);
   });
 
-  const notes = [...new Set([...links.values()].flatMap((l) => l.notes))];
+  const notes = [...new Set([...linkOf.values()].flatMap((l) => l.notes))];
   return {
     ok: true,
     result: {

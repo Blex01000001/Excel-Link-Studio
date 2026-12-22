@@ -92,3 +92,11 @@ li.out.drop-after { box-shadow: 0 3px 0 var(--accent); }
 #app .tabulator-row .tabulator-cell { border-color: var(--line); }
 #app .tabulator .tabulator-tableholder .tabulator-placeholder span { color: var(--muted); }
 #app .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-sorter .tabulator-arrow { border-bottom-color: var(--muted); }
+.links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 12px; margin-top: 10px; align-items: start; }
+.link { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.pairs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; margin-bottom: 8px; }
+.pairs .meta { font-size: 12px; word-break: break-all; }
+.pairs select { width: 100%; }
+.pairs select, .field input { padding: 4px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+.field input { width: 100%; }
+#links { margin-bottom: 12px; }

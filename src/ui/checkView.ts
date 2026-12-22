@@ -25,7 +25,7 @@ function itemsTable(c: ComparisonSummary, items: KeyItem[], total: number): HTML
   const wrap = el('div', 'list');
   const t = el('table');
   const head = el('tr');
-  for (const h of c.level === 'piperun' ? ['Pipeline', 'Piperun'] : ['Pipeline']) head.appendChild(el('th', undefined, h));
+  for (const h of c.keyHeader) head.appendChild(el('th', undefined, h));
   for (const h of ['列數', 'Excel 列號', '提示']) head.appendChild(el('th', undefined, h));
   t.appendChild(head);
   for (const it of items) {
@@ -59,12 +59,12 @@ function side(c: ComparisonSummary, which: Side, h: CheckHandlers): HTMLElement 
   return box;
 }
 
-function pipePartCard(p: NonNullable<PipePartSummary>, h: CheckHandlers): HTMLElement {
+function pipePartCard(p: NonNullable<PipePartSummary>, customPipePart: boolean, h: CheckHandlers): HTMLElement {
   const card = el('div', 'card');
   card.id = 'pipePartMatch';
   const head = card.appendChild(el('div', 'side-head'));
   head.appendChild(el('strong', undefined, 'Pipe Part → Piperun 對應'));
-  card.appendChild(el('div', 'meta', '以 Pipeline + NPD + CLASS/SpecName 對應；以 Piperun 為基準彙總時，只計入唯一對應的列'));
+  card.appendChild(el('div', 'meta', `以${customPipePart ? '上方自行指定的欄位' : ' Pipeline + NPD + CLASS/SpecName '}對應；以 Piperun 為基準彙總時，只計入唯一對應的列`));
   if ('error' in p) {
     card.appendChild(el('div', 'note warn', '⚠ ' + p.error));
     return card;
@@ -78,7 +78,7 @@ function pipePartCard(p: NonNullable<PipePartSummary>, h: CheckHandlers): HTMLEl
   return card;
 }
 
-export function renderCheck(st: CheckState | null, h: CheckHandlers): HTMLElement {
+export function renderCheck(st: CheckState | null, customPipePart: boolean, h: CheckHandlers): HTMLElement {
   const root = el('div', 'check');
   if (!st) {
     root.appendChild(el('div', 'pending', '比對中…'));
@@ -102,14 +102,13 @@ export function renderCheck(st: CheckState | null, h: CheckHandlers): HTMLElemen
 
   for (const c of st.comparisons) {
     const card = el('div', 'card');
-    const title = c.level === 'piperun' ? '以 (Pipeline, Piperun) 比對' : '以 Pipeline 比對';
     card.appendChild(el('div', 'card-head')).appendChild(el('span', 'name', `${c.a.label} ⇄ ${c.b.label}`));
-    card.appendChild(el('div', 'meta', `${title}｜兩邊都有：${c.common}`));
+    card.appendChild(el('div', 'meta', `以 ${c.keyHeader.join(' + ')} 比對｜兩邊都有：${c.common}`));
     const cols = el('div', 'sides');
     cols.append(side(c, 'a', h), side(c, 'b', h));
     card.appendChild(cols);
     root.appendChild(card);
   }
-  if (st.pipePart) root.appendChild(pipePartCard(st.pipePart, h));
+  if (st.pipePart) root.appendChild(pipePartCard(st.pipePart, customPipePart, h));
   return root;
 }

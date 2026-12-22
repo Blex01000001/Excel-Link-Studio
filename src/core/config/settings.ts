@@ -1,4 +1,5 @@
-import type { AggKind, JoinPlan, OutputColumn, ReportConfig, ReportType } from '../types';
+import type { AggKind, JoinPlan, OutputColumn, ReportConfig, ReportLink, ReportType } from '../types';
+import { LINK_PAIRS } from '../join/links';
 
 /**
  * Settings file. It stores names only (reports' columns, the plan), never report data,
@@ -19,6 +20,8 @@ export interface Settings {
   app: typeof SETTINGS_APP;
   version: number;
   reports: ReportSetting[];
+  /** Column pairs chosen by the user; absent in files saved before this existed. */
+  links?: ReportLink[];
   plan: {
     base: JoinPlan['base'] | null;
     outputs: OutputColumn[];
@@ -30,8 +33,8 @@ const TYPES: ReportType[] = ['pipeline', 'piperun', 'pipepart', 'instrument', 's
 const AGGS: AggKind[] = ['none', 'count', 'sum', 'max', 'min', 'first', 'distinctJoin'];
 const LEVELS = ['pipeline', 'piperun'];
 
-export function buildSettings(reports: ReportSetting[], plan: Settings['plan']): Settings {
-  return { app: SETTINGS_APP, version: SETTINGS_VERSION, reports, plan };
+export function buildSettings(reports: ReportSetting[], plan: Settings['plan'], links: ReportLink[] = []): Settings {
+  return { app: SETTINGS_APP, version: SETTINGS_VERSION, reports, ...(links.length ? { links } : {}), plan };
 }
 
 export type ParseResult = { ok: true; settings: Settings } | { ok: false; error: string };
@@ -69,6 +72,19 @@ export function parseSettings(text: string): ParseResult {
     });
   }
 
+  const links: ReportLink[] = [];
+  if (raw.links !== undefined) {
+    if (!Array.isArray(raw.links)) return bad('links 不正確');
+    for (const [i, l] of raw.links.entries()) {
+      const pairs: unknown = isObj(l) ? l.pairs : null;
+      if (
+        !isObj(l) || !LINK_PAIRS.some(([a, b]) => a === l.a && b === l.b) || links.some((x) => x.a === l.a && x.b === l.b) ||
+        !Array.isArray(pairs) || !pairs.every((x) => isObj(x) && typeof x.a === 'string' && typeof x.b === 'string')
+      ) return bad(`links[${i}] 不正確`);
+      links.push({ a: l.a as ReportType, b: l.b as ReportType, pairs: pairs.map((x) => ({ a: x.a, b: x.b })) });
+    }
+  }
+
   const p = raw.plan;
   let base: Settings['plan']['base'] = null;
   if (p.base !== null && p.base !== undefined) {
@@ -101,6 +117,7 @@ export function parseSettings(text: string): ParseResult {
       app: SETTINGS_APP,
       version: raw.version,
       reports,
+      ...(links.length ? { links } : {}),
       plan: { base, outputs, ...(typeof p.separator === 'string' ? { separator: p.separator } : {}) },
     },
   };

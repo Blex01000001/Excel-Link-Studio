@@ -20,6 +20,7 @@ export function countMatches(matches: PipePartMatch[]): PipePartCounts {
 function reasonText(r: NoMatchReason | undefined): string {
   if (r?.kind === 'blank') return `${r.fields.join('、')} 空白`;
   if (r?.kind === 'noPipeline') return 'Piperun 報表沒有這條 Pipeline';
+  if (r?.kind === 'noMatch') return 'Piperun 報表沒有對應欄位值都相同的 Piperun';
   return '這條 Pipeline 沒有相同 NPD + CLASS 的 Piperun';
 }
 
@@ -43,9 +44,9 @@ export function pipePartSheets(table: Table, matches: PipePartMatch[]): SheetDat
     const row = table.rows[i];
     if (candidates.length > 1) {
       ambiguous.push([
-        i + 2, candidates.length, joinCapped(candidates.map((c) => c.piperun)), joinCapped(candidates.flatMap((c) => c.excelRows)), ...row,
+        i + table.firstDataRow, candidates.length, joinCapped(candidates.map((c) => c.piperun)), joinCapped(candidates.flatMap((c) => c.excelRows)), ...row,
       ]);
-    } else if (candidates.length === 0) unmatched.push([i + 2, reasonText(reason), ...row]);
+    } else if (candidates.length === 0) unmatched.push([i + table.firstDataRow, reasonText(reason), ...row]);
   });
   return [
     { name: '無法唯一對應', header: ['Pipe Part Excel 列號', '候選段數', '候選 Piperun', '候選 Piperun Excel 列號', ...original], rows: ambiguous },

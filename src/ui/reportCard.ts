@@ -18,6 +18,7 @@ export interface CardState {
 export interface CardHandlers {
   onConfig(fileId: number, cfg: ReportConfig): void;
   onEncoding(fileId: number, mode: EncodingMode): void;
+  onHeaderRow(fileId: number, row: number): void;
   onRemove(fileId: number): void;
 }
 
@@ -35,6 +36,24 @@ function select(label: string, value: string, options: [string, string][], onCha
   for (const [v, t] of options) s.add(new Option(t, v, false, v === value));
   s.onchange = () => onChange(s.value);
   f.appendChild(s);
+  return f;
+}
+
+function headerRowField(header: { row: number; max: number }, onChange: (row: number) => void): HTMLElement {
+  const f = el('div', 'field');
+  f.appendChild(el('label', undefined, '欄名在 Excel 第幾列'));
+  const i = el('input');
+  i.type = 'number';
+  i.min = '1';
+  i.max = String(header.max);
+  i.value = String(header.row);
+  i.setAttribute('aria-label', '欄名在 Excel 第幾列');
+  i.onchange = () => {
+    const row = Math.round(Number(i.value));
+    if (row >= 1 && row <= header.max) onChange(row);
+    else i.value = String(header.row);
+  };
+  f.appendChild(i);
   return f;
 }
 
@@ -60,7 +79,7 @@ export function renderCard(st: CardState, h: CardHandlers): HTMLElement {
   card.appendChild(head);
 
   card.appendChild(
-    el('div', 'meta', `${sm.rowCount.toLocaleString()} 列 × ${sm.columns.length} 欄｜編碼 ${ENC_LABEL[sm.encoding]}${sm.decodeErrors ? '（有無法解碼的字元）' : ''}`),
+    el('div', 'meta', `${sm.rowCount.toLocaleString()} 列 × ${sm.columns.length} 欄${sm.encoding ? `｜編碼 ${ENC_LABEL[sm.encoding]}` : ''}${sm.decodeErrors ? '（有無法解碼的字元）' : ''}`),
   );
 
   const colOpts = (blank: string): [string, string][] => [['', blank], ...sm.columns.map((c): [string, string] => [c.name, c.name])];
@@ -73,9 +92,12 @@ export function renderCard(st: CardState, h: CardHandlers): HTMLElement {
   const grid = el('div', 'grid');
   const typeOpts = (Object.keys(TYPE_LABEL) as ReportType[]).map((t): [string, string] => [t, TYPE_LABEL[t]]);
   grid.appendChild(select('報表類型', cfg.type, typeOpts, (v) => set((c) => (c.type = v as ReportType))));
-  grid.appendChild(
-    select('編碼', st.encodingMode, [['auto', '自動偵測'], ['utf-8', 'UTF-8'], ['big5', 'Big5']], (v) => h.onEncoding(sm.fileId, v as EncodingMode)),
-  );
+  if (sm.header) grid.appendChild(headerRowField(sm.header, (row) => h.onHeaderRow(sm.fileId, row)));
+  else {
+    grid.appendChild(
+      select('編碼', st.encodingMode, [['auto', '自動偵測'], ['utf-8', 'UTF-8'], ['big5', 'Big5']], (v) => h.onEncoding(sm.fileId, v as EncodingMode)),
+    );
+  }
   grid.appendChild(select('Pipeline 鍵欄（Pipeline / LINE NO.）', cfg.keyColumns.pipeline ?? '', colOpts('（無）'), (v) => set((c) => (c.keyColumns.pipeline = v || null))));
   if (cfg.type === 'piperun' || cfg.type === 'support' || cfg.type === 'unknown') {
     grid.appendChild(select('Piperun 鍵欄', cfg.keyColumns.piperun ?? '', colOpts('（無）'), (v) => set((c) => (c.keyColumns.piperun = v || null))));

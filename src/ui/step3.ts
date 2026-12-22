@@ -89,7 +89,7 @@ export function renderStep3(api: Step3Api): { root: HTMLElement; setJoin(s: Join
     groups.replaceChildren();
     const needle = search.trim().toLowerCase();
     for (const v of views) {
-      const m0 = plan.base ? multiplicity(v.type, plan.base, v.stats) : null;
+      const m0 = plan.base ? multiplicity(v.type, plan.base, v.stats, v.links?.[plan.base.report]) : null;
       const unavailable = !plan.base || m0?.kind === 'unavailable';
       const matches = v.columns.filter((c) => !needle || c.name.toLowerCase().includes(needle));
       const d = el('details');
@@ -238,7 +238,7 @@ function outputRow(
   const src = el('div', 'meta', `${TYPE_LABEL[o.source]} · ${o.column}`);
 
   const ctrl = el('div', 'ctrl');
-  const m = plan.base && v ? multiplicity(o.source, plan.base, v.stats) : null;
+  const m = plan.base && v ? multiplicity(o.source, plan.base, v.stats, v.links?.[plan.base.report]) : null;
   if (m?.kind === 'many') {
     const sel = el('select');
     for (const a of MANY_AGGS) sel.add(new Option(AGG_LABEL[a], a, false, a === o.agg));

@@ -8,7 +8,7 @@ import { guessConfig } from '../src/core/schema/keyGuess';
 import { compareReports, planComparisons, type ReportInput } from '../src/core/join/check';
 import { buildXlsx } from '../src/core/export/xlsx';
 import { checkSheet, checkFileName } from '../src/core/export/checkExport';
-import type { ReportType, Table } from '../src/core/types';
+import type { Comparison, ReportType, Table } from '../src/core/types';
 
 const input = (f: string): ReportInput => {
   const table = readCsv(new Uint8Array(readFileSync(`samples/${f}_Report_sample.csv`))).table;
@@ -79,7 +79,7 @@ describe('join check rules', () => {
   it('ignores surrounding spaces and blank keys; flags case-only differences', () => {
     const a = mk('pipeline', 'P,x\nA-01,1\n B-01 ,2\n,3\nC-01,4\n');
     const b = mk('instrument', 'P,x\nA-01,1\nb-01,2\nD-01,3\n');
-    const c = compareReports(a, b, 'pipeline')!;
+    const c = compareReports(a, b, 'pipeline') as Comparison;
     expect(keys(c.onlyA)).toEqual(['B-01', 'C-01']);
     expect(c.onlyA[0].hint).toBe('case');
     expect(c.onlyA[1].hint).toBeUndefined();
@@ -90,7 +90,7 @@ describe('join check rules', () => {
   it('counts rows per key', () => {
     const a = mk('pipeline', 'P\nA\n');
     const b = mk('instrument', 'P\nX\nX\nX\n');
-    expect(compareReports(a, b, 'pipeline')!.onlyB[0]).toMatchObject({ rowCount: 3, excelRows: [2, 3, 4] });
+    expect((compareReports(a, b, 'pipeline') as Comparison).onlyB[0]).toMatchObject({ rowCount: 3, excelRows: [2, 3, 4] });
   });
 
   it('missing key column -> not comparable, with a note', () => {
